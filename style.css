@@ -231,14 +231,29 @@ body.is-locked .landscape {
   transition: opacity 0.4s ease, visibility 0.4s ease;
 }
 
-/* Mysterious Stacked Penguin-Head Login Screen (100% Opaque!) */
+/* Mysterious Antigravity Wavy Penguin-Head Login Screen (100% Opaque!) */
 .overlay-screen.login-screen {
-  background-color: #060913;
-  background-image: url("login-bg.svg?v=4");
-  background-size: cover;
-  background-position: center;
+  background: radial-gradient(circle at 50% 45%, #121c38 0%, #080d1d 55%, #04060e 100%);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  overflow: hidden;
+}
+
+#loginBgCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.login-screen .portal-card {
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(160deg, rgba(20, 29, 52, 0.86), rgba(10, 15, 31, 0.92));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .stacked-emblem {
