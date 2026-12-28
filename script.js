@@ -602,57 +602,229 @@
     starsContainer.appendChild(star);
   }
 
-  let soundEnabled = false;
+  let soundEnabled = true;
   let audioCtx = null;
+  let masterGain = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let activeClickNodes = [];
+  let activeUiNodes = [];
 
   function ensureAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (!AC) return null;
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = soundEnabled ? 0.85 : 0;
+      masterGain.connect(audioCtx.destination);
     }
-    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    if (soundEnabled && !bgmTimer) startIndieBgm();
+    return audioCtx;
   }
 
-  function playNootNoot() {
+  // Auto-unlock audio & start indie BGM on very first user gesture anywhere
+  function unlockAudioOnce() {
+    if (soundEnabled) ensureAudio();
+    window.removeEventListener("pointerdown", unlockAudioOnce);
+    window.removeEventListener("keydown", unlockAudioOnce);
+  }
+  window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
+  window.addEventListener("keydown", unlockAudioOnce, { passive: true });
+
+  // Warm Lo-Fi Indie Background Music (Rhodes chords + soft kalimba pluck)
+  function startIndieBgm() {
+    if (bgmTimer || !audioCtx) return;
+    // Cozy indie chord progression: Fmaj7 -> Em7 -> Dm7 -> Cmaj7
+    const chords = [
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [164.81, 196.0, 246.94, 293.66], // Em7
+      [146.83, 174.61, 220.0, 261.63], // Dm7
+      [130.81, 164.81, 196.0, 246.94], // Cmaj7
+    ];
+    const melody = [523.25, 659.25, 587.33, 523.25, 440.0, 523.25, 392.0, 440.0];
+
+    function playBgmStep() {
+      if (!soundEnabled || !audioCtx || audioCtx.state !== "running") return;
+      const now = audioCtx.currentTime;
+      const chordIdx = Math.floor(bgmStep / 4) % chords.length;
+      const beatInBar = bgmStep % 4;
+
+      // Play warm filtered electric-piano chord on beat 0 of each bar
+      if (beatInBar === 0) {
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 820;
+        const chordGain = audioCtx.createGain();
+        chordGain.gain.setValueAtTime(0.0001, now);
+        chordGain.gain.linearRampToValueAtTime(0.042, now + 0.14);
+        chordGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.3);
+        filter.connect(chordGain);
+        chordGain.connect(masterGain);
+
+        chords[chordIdx].forEach((freq) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = "triangle";
+          osc.frequency.value = freq;
+          osc.connect(filter);
+          osc.start(now);
+          osc.stop(now + 2.35);
+        });
+      }
+
+      // Soft indie kalimba/plucked note on alternating beats
+      if (beatInBar === 0 || beatInBar === 2 || (beatInBar === 3 && chordIdx % 2 === 1)) {
+        const noteFreq = melody[bgmStep % melody.length];
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(noteFreq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.028, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.65);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.68);
+      }
+
+      bgmStep++;
+    }
+
+    playBgmStep();
+    bgmTimer = setInterval(playBgmStep, 620);
+  }
+
+  function stopNodes(list) {
+    while (list.length > 0) {
+      const n = list.pop();
+      try { n.stop(); } catch (_) {}
+      try { n.disconnect(); } catch (_) {}
+    }
+  }
+
+  // Crisp, clean money/coin click sound — immediately stops previous click so spam-clicking never lags!
+  function playMoneyClick() {
     if (!soundEnabled) return;
-    ensureAudio();
-    if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    [0, 0.14].forEach((offset, idx) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "triangle";
-      const baseFreq = idx === 0 ? 440 : 530;
-      osc.frequency.setValueAtTime(baseFreq * 0.85, now + offset);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.18, now + offset + 0.05);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + offset + 0.12);
-      gain.gain.setValueAtTime(0.001, now + offset);
-      gain.gain.linearRampToValueAtTime(0.16, now + offset + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now + offset);
-      osc.stop(now + offset + 0.14);
-    });
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    stopNodes(activeClickNodes);
+
+    const now = ctx.currentTime;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+    g.connect(masterGain);
+
+    // Classic satisfying two-tone metallic coin clink (B5 -> E6)
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(987.77, now);
+    osc.frequency.setValueAtTime(1318.51, now + 0.042);
+    osc.connect(g);
+    osc.start(now);
+    osc.stop(now + 0.14);
+
+    activeClickNodes.push(osc, g);
   }
 
+  // Clean tactile UI interaction click (for buttons, modals, lock, etc.)
+  function playUiClick(pitch = 620) {
+    if (!soundEnabled) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    stopNodes(activeUiNodes);
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(pitch * 1.35, now + 0.055);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.08);
+    activeUiNodes.push(osc, g);
+  }
+
+  // Distinct playful weather switch sounds (snow sparkle, rain drop, money shimmer, etc.)
+  function playWeatherSound(mode) {
+    if (!soundEnabled) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    stopNodes(activeUiNodes);
+    const now = ctx.currentTime;
+
+    if (mode === "rain") {
+      // Soft water droplet "bloop"
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+      osc.connect(g); g.connect(masterGain);
+      osc.start(now); osc.stop(now + 0.14);
+      activeUiNodes.push(osc, g);
+    } else if (mode === "money" || mode === "ketupat" || mode === "magic") {
+      // Bright coin shimmer arpeggio
+      [987.77, 1318.51, 1567.98].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, now + i * 0.045);
+        g.gain.setValueAtTime(0.0001, now + i * 0.045);
+        g.gain.linearRampToValueAtTime(0.085, now + i * 0.045 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.045 + 0.18);
+        osc.connect(g); g.connect(masterGain);
+        osc.start(now + i * 0.045); osc.stop(now + i * 0.045 + 0.19);
+        activeUiNodes.push(osc, g);
+      });
+    } else {
+      // Crystalline snow / sparkle / lantern chime
+      [880, 1174.66].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(f, now + i * 0.055);
+        g.gain.setValueAtTime(0.0001, now + i * 0.055);
+        g.gain.linearRampToValueAtTime(0.075, now + i * 0.055 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.055 + 0.24);
+        osc.connect(g); g.connect(masterGain);
+        osc.start(now + i * 0.055); osc.stop(now + i * 0.055 + 0.25);
+        activeUiNodes.push(osc, g);
+      });
+    }
+  }
+
+  // Warm uplifting 3-note chime for Daily Chat & Present unlocks
   function playChime() {
     if (!soundEnabled) return;
-    ensureAudio();
-    if (!audioCtx) return;
-    const now = audioCtx.currentTime;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
     [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now + i * 0.08);
-      gain.gain.setValueAtTime(0.001, now + i * 0.08);
-      gain.gain.linearRampToValueAtTime(0.12, now + i * 0.08 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.42);
+      osc.frequency.setValueAtTime(freq, now + i * 0.065);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.065);
+      gain.gain.linearRampToValueAtTime(0.095, now + i * 0.065 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.065 + 0.36);
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now + i * 0.08);
-      osc.stop(now + i * 0.08 + 0.44);
+      gain.connect(masterGain);
+      osc.start(now + i * 0.065);
+      osc.stop(now + i * 0.065 + 0.38);
     });
   }
 
@@ -664,7 +836,12 @@
     soundIcon.textContent = soundEnabled ? "🔊" : "🔇";
     if (soundEnabled) {
       ensureAudio();
-      playChime();
+      if (masterGain) masterGain.gain.value = 0.85;
+      playUiClick(740);
+    } else {
+      stopNodes(activeClickNodes);
+      stopNodes(activeUiNodes);
+      if (masterGain) masterGain.gain.value = 0;
     }
   });
 
@@ -1163,7 +1340,10 @@
       btn.className = `dock-btn ${m.id === ev.defaultWeather ? "active" : ""}`;
       btn.dataset.weather = m.id;
       btn.innerHTML = `<span class="dock-icon">${m.icon}</span><span>${m.label}</span>`;
-      btn.addEventListener("click", () => setWeather(m.id));
+      btn.addEventListener("click", () => {
+        setWeather(m.id);
+        playWeatherSound(m.id);
+      });
       controlsDock.appendChild(btn);
     });
   }
@@ -1236,6 +1416,7 @@
   });
 
   lockBtn.addEventListener("click", () => {
+    playUiClick(480);
     passwordInput.value = "";
     loginError.hidden = true;
     document.body.classList.add("is-locked");
@@ -1345,10 +1526,8 @@
       nootTimeout = setTimeout(() => penguinTrigger.classList.remove("nooting"), 220);
     }
 
-    if (now - lastSoundAt > 120) {
-      lastSoundAt = now;
-      playNootNoot();
-    }
+    // Every press cleanly stops previous coin sound and plays crisp new money click!
+    playMoneyClick();
 
     const rect = penguinTrigger.getBoundingClientRect();
     const bx = clientX || rect.left + rect.width / 2;
@@ -1524,7 +1703,10 @@
     clearInterval(countdownInterval);
   }
 
-  dailyChatBtn.addEventListener("click", openDailyChat);
+  dailyChatBtn.addEventListener("click", () => {
+    playUiClick(780);
+    openDailyChat();
+  });
   closeDailyBtn.addEventListener("click", closeDailyModal);
   dailyDoneBtn.addEventListener("click", closeDailyModal);
   dailyChatModal.addEventListener("click", (e) => { if (e.target === dailyChatModal) closeDailyModal(); });
@@ -1567,6 +1749,7 @@
 
   actionMainBtn.addEventListener("click", () => {
     if (!activeEvent) return;
+    playUiClick(680);
     if (activeEvent.id === "raya") openRayaModal();
     else if (activeEvent.id === "birthday") openBirthdayModal();
     else { renderShop(); shopModal.hidden = false; }
