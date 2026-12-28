@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body class="theme-christmas">
   <!-- Full-screen weather & celebration particle canvas -->
@@ -39,12 +39,12 @@
 
       <form id="loginForm" class="login-form" autocomplete="off">
         <div class="input-group">
-          <label for="usernameInput">Your Name</label>
+          <label for="usernameInput">Your Invited Username</label>
           <input
             type="text"
             id="usernameInput"
             name="username"
-            placeholder="e.g. Aiwa, Nur Adam..."
+            placeholder="Enter your invited username..."
             required
             autocomplete="off"
           />
@@ -114,6 +114,11 @@
       </div>
 
       <div class="top-actions">
+        <button class="icon-pill daily-pill" id="dailyChatBtn" aria-label="Open Daily Chat motivation">
+          <span>💬</span>
+          <span class="pill-text">Daily Chat</span>
+          <span class="daily-dot" id="dailyDot"></span>
+        </button>
         <button class="icon-pill shop-pill" id="actionMainBtn" aria-label="Open event activity">
           <span id="actionMainIcon">🎁</span>
           <span class="pill-text" id="actionMainText">Presents</span>
@@ -122,7 +127,7 @@
         <button class="icon-pill" id="soundBtn" aria-label="Toggle sound effects" aria-pressed="false">
           <span id="soundIcon">🔇</span>
         </button>
-        <button class="icon-pill" id="lockBtn" aria-label="Return to login portal" title="Switch Event / Name">
+        <button class="icon-pill" id="lockBtn" aria-label="Return to login portal" title="Switch Event / Account">
           <span>🔒</span>
         </button>
       </div>
@@ -598,6 +603,39 @@
     </div>
   </div>
 
-  <script src="script.js?v=2"></script>
+  <!-- MODAL 5: Daily Chat (100 Motivational Speeches, 1 per 24h) -->
+  <div class="modal-backdrop" id="dailyChatModal" role="dialog" aria-modal="true" aria-labelledby="dailyModalTitle" hidden>
+    <div class="reward-card daily-card">
+      <button class="close-modal-btn" id="closeDailyBtn" aria-label="Close daily chat">&times;</button>
+      <div class="reward-emoji" id="dailyEmoji">💬🐧</div>
+      <p class="reward-tag" id="dailyStreakTag">DAILY MOTIVATION • 1 PER 24H</p>
+      <h2 id="dailyModalTitle">Daily Chat from nawr</h2>
+      <p class="daily-intro" id="dailyIntro"></p>
+
+      <div class="daily-quote-box" id="dailyQuoteBox">
+        Loading your daily speech...
+      </div>
+
+      <p class="daily-outro" id="dailyOutro"></p>
+
+      <div class="daily-meta">
+        <span class="daily-timestamp" id="dailyTimestamp"></span>
+        <span class="daily-countdown" id="dailyCountdown"></span>
+      </div>
+
+      <div class="daily-history-wrap" id="dailyHistoryWrap" hidden>
+        <p class="daily-history-title">Recent Daily Check-Ins</p>
+        <ul class="daily-history-list" id="dailyHistoryList"></ul>
+      </div>
+
+      <div class="daily-actions">
+        <button class="hug-btn" id="dailyDoneBtn">Got it! ✨</button>
+        <button class="reset-link-btn" id="resetDailyTestBtn" type="button" hidden>🧪 Test: Reset 24h Cooldown</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="quotes.js?v=3"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>

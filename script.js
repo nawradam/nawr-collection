@@ -1,14 +1,156 @@
 (() => {
   // =========================================================================
   // 0. OPTIONAL GOOGLE SHEETS SYNC (Zero-server cloud save!)
-  // Paste your deployed Google Apps Script Web App URL below.
   // =========================================================================
   const GOOGLE_SHEET_WEBAPP_URL = "";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // One-time cleanup of old Aiwa test records
+  try {
+    ["pingu_gift_state_christmas-aiwa", "pingu_portal_christmas_aiwa", "pingu_portal_ramadan_aiwa", "pingu_portal_raya_aiwa", "pingu_portal_birthday_aiwa"].forEach(
+      (k) => localStorage.removeItem(k)
+    );
+  } catch (_) {}
 
   // =========================================================================
-  // 1. MULTI-EVENT PORTAL CONFIG
-  // Anyone can enter their own Name as Username!
-  // The Secret Password unlocks the matching celebration & mini-game.
+  // 1. VIP INVITED USERS REGISTRY (Only listed users can log in!)
+  // Roles:
+  //   - "lover"    : Girlfriend (sweet, romantic-cute)
+  //   - "bestie_f" : Female best friend (warm, fun, playful)
+  //   - "bestie_m" : Male best friend (chill bro banter, zero cheesy lines!)
+  //   - "friend"   : General friend template (auto-uses displayName)
+  //   - "family"   : Family template (set familyType: "mom" | "father" | "sister" | "brother")
+  //   - "tester"   : nawr's testing account (can also reset 24h daily timer)
+  // =========================================================================
+  const USERS = [
+    {
+      id: "aiwa",
+      aliases: ["aiwa"],
+      displayName: "Aiwa",
+      role: "bestie_f",
+    },
+    {
+      id: "duckpress",
+      aliases: ["duckpress", "duck press"],
+      displayName: "Duckpress",
+      role: "bestie_m",
+    },
+    {
+      id: "gummyaster",
+      aliases: ["gummyaster", "gummy aster", "baby", "arleya"],
+      displayName: "Arleya",
+      role: "lover",
+    },
+    {
+      id: "noor_adam",
+      aliases: ["noor adam", "nur adam"],
+      displayName: "Noor Adam",
+      role: "tester",
+    },
+    /*
+    // Easy templates to add more friends or family anytime:
+    {
+      id: "friend_example",
+      aliases: ["sarah"],
+      displayName: "Sarah",
+      role: "friend",
+    },
+    {
+      id: "mom",
+      aliases: ["ibu", "mak", "mom"],
+      displayName: "Ibu",
+      role: "family",
+      familyType: "mom", // "mom" | "father" | "sister" | "brother"
+    },
+    */
+  ];
+
+  // =========================================================================
+  // 2. ROLE-PERSONALIZED TONE TEMPLATES
+  // Keeps lover sweet, bestie_f fun, bestie_m chill bro (never cheesy!),
+  // friend warm, and family respectful.
+  // =========================================================================
+  function getRoleCopy(user) {
+    const name = user.activeName || user.displayName;
+    switch (user.role) {
+      case "lover":
+        return {
+          dailyEmoji: "💕🐧",
+          dailyIntro: `Hey ${name}, here's your daily reminder from nawr 💕`,
+          dailyOutro: `I'm always proud of you and always rooting for you, baby! — nawr 🐧❤️`,
+          xmasNote: `Hey ${name} 💕 Thank you for always making my days brighter just by being in them. Even though I don't celebrate Christmas, I wanted to make this cozy little world just for you. Wishing you endless warmth, happiness, and all the love (plus gold & cash)! ✨`,
+          ramadanNote: `Selamat Berpuasa, ${name} 🌙💕 Semoga dipermudahkan segala urusan, kekal sihat dan bertenaga sepanjang Ramadan ni. Jangan lupa sahur okay baby!`,
+          rayaJoke: `Selamat Hari Raya, ${name} 💕 Maaf zahir & batin! Semoga dapat puasa penuh — lepas ni dah tak payah tahan rindu dah! 🌙✨`,
+          signoff: "-yours, nawr 🐧💕",
+          voucherLine: `Valid for ${name} — Any boba, coffee, matcha, or dessert date on me!`,
+        };
+      case "bestie_f":
+        return {
+          dailyEmoji: "✨🐧",
+          dailyIntro: `Hey bestie ${name}! Daily boost from nawr ✨`,
+          dailyOutro: `You've totally got this, bestie! Keep shining! — nawr 🐧💛`,
+          xmasNote: `Hey bestie ${name}! Thank you so much for the present you gave me — it genuinely made my day! Even though I don't celebrate Christmas myself, I really wanted to make something fun and cozy to celebrate with you. Wishing you endless joy, laughter, and lots of gold bars & cash! ✨`,
+          ramadanNote: `Selamat Berpuasa bestie ${name}! 🌙 Semoga dapat puasa penuh tahun ni! (Lepas ni kau dah kena ikat dah, nanti aku rindu 😂)`,
+          rayaJoke: `"Selamat Hari Raya bestie! Semoga dapat puasa penuh! Lepas ni kau dah kena ikat dah, nanti aku rindu! 😂🌙"`,
+          signoff: "-nawr 🐧",
+          voucherLine: `Valid for bestie ${name} — Coffee, Boba, Matcha, or Dessert of your choice!`,
+        };
+      case "bestie_m":
+        return {
+          dailyEmoji: "🔥🐧",
+          dailyIntro: `Yo bro ${name}, daily grind check-in from nawr 👊`,
+          dailyOutro: `Stay locked in and keep winning, bro! — nawr 🐧🔥`,
+          xmasNote: `Yo ${name}! Appreciate you always being a real one, bro. Put this little Pingu mini-game together for the holidays — hope your year ahead is loaded with wins, good health, and heavy wallets! 👊💰`,
+          ramadanNote: `Selamat Berpuasa bro ${name}! 🌙 Jangan ponteng puasa kat mamak pulak 😂 Semoga dapat puasa penuh tahun ni!`,
+          rayaJoke: `"Selamat Hari Raya bro! Semoga dapat puasa penuh! Lepas ni kau dah kena ikat dah, nanti aku rindu nak lepak! 😂🌙"`,
+          signoff: "-nawr 🐧👊",
+          voucherLine: `Valid for bro ${name} — 1x Teh Tarik / Mamak / Coffee session on me!`,
+        };
+      case "family": {
+        const famLabel =
+          user.familyType === "mom"
+            ? "Thank you for always praying for and taking care of me."
+            : user.familyType === "father"
+              ? "Thank you for always being our pillar of strength."
+              : "So grateful to have you in the family!";
+        return {
+          dailyEmoji: "💛🐧",
+          dailyIntro: `Assalamualaikum / Hi ${name}! Daily reminder from nawr 💛`,
+          dailyOutro: `Semoga sentiasa sihat dan dipermudahkan segala urusan hari ini! — nawr 🐧💛`,
+          xmasNote: `Hi ${name}! ${famLabel} Wishing you good health, peace, and endless blessings always! 💛`,
+          ramadanNote: `Selamat Berpuasa, ${name}! 🌙 ${famLabel} Semoga Ramadan kali ini penuh keberkatan dan ketenangan buat kita sekeluarga.`,
+          rayaJoke: `"Selamat Hari Raya Aidilfitri, ${name}! Maaf zahir & batin dari nawr! Semoga sentiasa sihat dan murah rezeki! 🌙💛"`,
+          signoff: "-nawr 🐧💛",
+          voucherLine: `Valid for ${name} — 1x Special Meal or Drink treat from nawr!`,
+        };
+      }
+      case "tester":
+        return {
+          dailyEmoji: "🧪🐧",
+          dailyIntro: `Test Mode (${name}) — Daily Chat Preview 🧪`,
+          dailyOutro: `24h timestamp & streak logging active! — nawr 🐧`,
+          xmasNote: `Hey ${name}! Testing mode active — everything is working smoothly with -nawr 🐧 sign-off and hashed passwords!`,
+          ramadanNote: `Selamat Berpuasa, ${name}! 🌙 Semoga dapat puasa penuh tahun ni! (Lepas ni kau dah kena ikat dah, nanti aku rindu 😂)`,
+          rayaJoke: `"Selamat Hari Raya, semoga dapat puasa penuh! Lepas ni kau dah kena ikat dah, nanti aku rindu! 😂🌙"`,
+          signoff: "-nawr 🐧",
+          voucherLine: `Valid for ${name} — Coffee, Boba, Matcha, or Dessert of your choice!`,
+        };
+      default: // "friend"
+        return {
+          dailyEmoji: "💬🐧",
+          dailyIntro: `Hey ${name}! Here's your daily motivation from nawr ✨`,
+          dailyOutro: `Wishing you an awesome day ahead! — nawr 🐧`,
+          xmasNote: `Hey ${name}! Wishing you a wonderful holiday season filled with good vibes, laughter, and lots of gold & good fortune! ✨`,
+          ramadanNote: `Selamat Berpuasa, ${name}! 🌙 Semoga Ramadan kali ini membawa ketenangan, keberkatan, dan dapat puasa penuh tahun ni! (Lepas ni kau dah kena ikat dah, nanti aku rindu 😂)`,
+          rayaJoke: `"Selamat Hari Raya, ${name}! Semoga dapat puasa penuh! Lepas ni kau dah kena ikat dah, nanti aku rindu! 😂🌙"`,
+          signoff: "-nawr 🐧",
+          voucherLine: `Valid for ${name} — 1x Free Drink or Snack treat on me!`,
+        };
+    }
+  }
+
+  // =========================================================================
+  // 3. MULTI-EVENT PORTAL CONFIG (SHA-256 Hashed Passwords)
   // =========================================================================
   const EVENTS = {
     christmas: {
@@ -23,7 +165,7 @@
       introSub: "Pingu (nawr) brought a fun little game & 5 secret gifts for you...",
       getGreetingTitle: (name) => `Merry Christmas, ${name}!`,
       greetingSubtitle:
-        "Thank you so much for the lovely present! Tap Pingu to earn gold & cash, then unlock all 5 secret presents!",
+        "Tap Pingu to earn gold & cash, unlock all 5 secret presents, and check your Daily Chat!",
       penguinHint: "Tap Pingu for Cash! 💸",
       actionBtn: { icon: "🎁", text: "Presents" },
       dockModes: [
@@ -36,8 +178,8 @@
         "NOOT NOOT! Cha-ching! Keep tapping! 🎺💰",
         "Here's a 999.9 Gold Bar for you! 💰✨",
         "Tap faster to unlock more presents! 🎁💵",
+        "Don't forget to check 💬 Daily Chat for today's boost! ✨",
         "NOOT NOOT! Best vibes from nawr! 🐧💛",
-        "So much cash! Check the Presents Shop! 🎁✨",
         "Stay cozy, happy & super rich! ❄️💰",
       ],
       presents: [
@@ -78,7 +220,7 @@
           icon: "💎",
           name: "Grand Mystery Gift & VIP Note",
           cost: 500,
-          desc: "The ultimate heartfelt thank-you letter & Golden VIP Certificate from nawr!",
+          desc: "The ultimate heartfelt letter & Golden VIP Certificate from nawr!",
           effectType: "finale",
         },
       ],
@@ -96,7 +238,7 @@
       introSub: "Pingu (nawr) bawa kurma, pelita & sedikit doa untuk bulan mulia ini...",
       getGreetingTitle: (name) => `Selamat Berpuasa, ${name}!`,
       greetingSubtitle:
-        "Semoga dapat puasa penuh tahun ni! Tap Pingu untuk kumpul Bazar Coins & buka hadiah Ramadan!",
+        "Semoga dapat puasa penuh tahun ni! Tap Pingu untuk kumpul Bazar Coins & cek Daily Chat!",
       penguinHint: "Tap Pingu! 🌙",
       actionBtn: { icon: "🏮", text: "Bazar Gifts" },
       dockModes: [
@@ -108,7 +250,7 @@
         "NOOT NOOT! Selamat Berpuasa! Jangan ponteng puasa tau! 🌙🐧",
         "Semoga dapat puasa penuh... lepas ni kau dah kena ikat dah, nanti aku rindu! 😂",
         "Jangan lupa bangun sahur! Minum air banyak-banyak! 💧✨",
-        "Bazar Ramadan nanti jangan rambang mata beli semua air! 🧃😂",
+        "Cek 💬 Daily Chat kat atas untuk kata-kata semangat hari ni! ✨",
         "Sabar sikit je lagi nak berbuka! Kurma dulu okay! 🌙⭐",
       ],
       presents: [
@@ -161,9 +303,9 @@
       ],
       speeches: [
         "NOOT NOOT! Selamat Hari Raya! Maaf Zahir & Batin! 🌙✨",
-        "Semoga dapat puasa penuh! Lepas ni kau dah kena ikat dah, nanti aku rindu! 😂",
         "Jom makan ketupat & rendang dulu! Jangan lupa pilih 1 Sampul Duit Raya! 🧧",
         "Klik butang 'Duit Raya' kat atas untuk cabut sampul bertuah anda! 💰",
+        "Jangan lupa tekan 💬 Daily Chat untuk ucapan semangat harian! ✨",
         "Harap-harap dapat RM100! Tapi ingat, satu sampul je tau! 🐧💚",
       ],
     },
@@ -180,7 +322,7 @@
       introSub: "Pingu (nawr) baked a cake & loaded the Birthday Wish Machine for you!",
       getGreetingTitle: (name) => `Happy Birthday, ${name}!`,
       greetingSubtitle:
-        "Wishing you the brightest year ahead! Tap Pingu to blow out the candles & spin the Birthday Wish Machine!",
+        "Wishing you the brightest year ahead! Tap Pingu, spin the Wish Machine & check Daily Chat!",
       penguinHint: "Tap Pingu for Birthday Wishes! 🎂",
       actionBtn: { icon: "🎲", text: "Wish Machine" },
       dockModes: [
@@ -192,16 +334,13 @@
         "NOOT NOOT! HAPPY BIRTHDAY!! Make a big wish! 🎂🎉",
         "May this new chapter bring endless joy, good health & lots of money! 💰✨",
         "Tap 'Wish Machine' at the top for random birthday wishes from nawr! 🎲",
-        "Don't forget to treat yourself today — you deserve the best! 🐧💛",
+        "Tap 💬 Daily Chat for your 24-hour motivational boost! ✨",
         "Another level unlocked in life! Keep shining bright! 🌟",
       ],
     },
   };
 
-  // =========================================================================
-  // 2. GENERALIZED (GENDER-NEUTRAL) BIRTHDAY WISHES POOL
-  // Works for friends, cousins, or family — no "he" or "she" pronouns!
-  // =========================================================================
+  // Generalized gender-neutral birthday wishes
   const BIRTHDAY_WISHES = [
     "Happy Birthday, {name}! May your year ahead be packed with laughter, good health, unexpected blessings, and zero stress! 🎉✨",
     "Wishing you the happiest of birthdays, {name}! May every door you knock on open to something wonderful and every dream feel closer than ever! 🌟",
@@ -220,9 +359,7 @@
     "NOOT NOOT! Happy Birthday, {name}! Wishing you endless adventures, cozy nights, and success in everything you pursue! 🐧🎉",
   ];
 
-  // =========================================================================
-  // 3. CARTOON MALAYSIAN RINGGIT BANKNOTES (RM1, RM5, RM10, RM20, RM100)
-  // =========================================================================
+  // Cartoon Malaysian Ringgit Banknotes
   const RINGGIT_NOTES = [
     {
       value: 1,
@@ -297,17 +434,12 @@
         </defs>
         <rect x="4" y="4" width="312" height="148" rx="14" fill="url(#rmBg)" stroke="${note.border}" stroke-width="3" />
         <rect x="13" y="13" width="294" height="130" rx="9" fill="none" stroke="${note.border}" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.75" />
-        <!-- Decorative wave pattern -->
         <path d="M16 112 Q95 82 175 112 T304 108 L304 140 L16 140 Z" fill="#ffffff" opacity="0.14" />
-        <!-- Bank Negara Cartoon Header -->
         <text x="26" y="34" fill="#ffffff" font-family="Fredoka, sans-serif" font-size="11" font-weight="700" opacity="0.9">BANK NEGARA PINGU 🇲🇾</text>
-        <!-- Left Cute Pingu Watermark -->
         <circle cx="62" cy="84" r="30" fill="#ffffff" opacity="0.22" />
         <text x="62" y="95" text-anchor="middle" font-size="30">🐧</text>
-        <!-- Big RM Amount -->
         <text x="195" y="88" text-anchor="middle" fill="#ffffff" font-family="Fredoka, sans-serif" font-size="48" font-weight="700">${note.label}</text>
         <text x="195" y="114" text-anchor="middle" fill="#fef08a" font-family="Nunito, sans-serif" font-size="12" font-weight="800">${note.motif}</text>
-        <!-- Corner Badges -->
         <text x="292" y="36" text-anchor="end" fill="#fef08a" font-family="Fredoka, sans-serif" font-size="16" font-weight="700">${note.label}</text>
         <text x="26" y="134" fill="#ffffff" font-family="monospace" font-size="9" opacity="0.85">NAWR-RAYA-2026</text>
         <text x="292" y="134" text-anchor="end" fill="#ffffff" font-family="Fredoka, sans-serif" font-size="10" opacity="0.9">DUIT RAYA</text>
@@ -316,9 +448,9 @@
   }
 
   // =========================================================================
-  // 4. STATE & STORAGE (Per User Name + Event ID)
+  // 4. STATE & STORAGE (v3 clean namespace + Daily Chat 24h record)
   // =========================================================================
-  let currentUser = "";
+  let currentUserObj = null;
   let activeEvent = null;
   let gameState = {
     money: 0,
@@ -327,10 +459,20 @@
     rayaAmount: null,
     wishesDrawn: 0,
   };
+  let dailyState = {
+    lastTimestamp: 0,
+    lastQuoteIndex: null,
+    history: [], // [{ date, time, iso, quoteIndex, quote }]
+  };
 
-  function storageKey() {
-    const cleanUser = currentUser.trim().toLowerCase().replace(/\s+/g, "_");
-    return activeEvent ? `pingu_portal_${activeEvent.id}_${cleanUser}` : "pingu_portal_default";
+  function eventStorageKey() {
+    return currentUserObj && activeEvent
+      ? `pingu_v3_${activeEvent.id}_${currentUserObj.id}`
+      : "pingu_v3_default";
+  }
+
+  function dailyStorageKey() {
+    return currentUserObj ? `pingu_v3_daily_${currentUserObj.id}` : "pingu_v3_daily_default";
   }
 
   function getClickPower() {
@@ -355,14 +497,18 @@
 
   let cloudSaveTimer = null;
 
-  function syncToGoogleSheet() {
-    if (!GOOGLE_SHEET_WEBAPP_URL || !activeEvent || !currentUser) return;
+  function syncToGoogleSheet(extraAction = null) {
+    if (!GOOGLE_SHEET_WEBAPP_URL || !activeEvent || !currentUserObj) return;
     const payload = {
-      username: currentUser.trim(),
+      type: extraAction ? "daily_chat" : "game_data",
+      username: currentUserObj.id,
+      displayName: currentUserObj.activeName || currentUserObj.displayName,
+      role: currentUserObj.role,
       occasionId: activeEvent.id,
       money: gameState.money,
       unlocked: gameState.unlocked,
       extra: activeEvent.id === "raya" ? `RM${gameState.rayaAmount || 0}` : `wishes:${gameState.wishesDrawn || 0}`,
+      dailyRecord: extraAction || null,
     };
     fetch(GOOGLE_SHEET_WEBAPP_URL, {
       method: "POST",
@@ -373,18 +519,25 @@
 
   function saveState(immediateCloud = false) {
     try {
-      localStorage.setItem(storageKey(), JSON.stringify(gameState));
+      localStorage.setItem(eventStorageKey(), JSON.stringify(gameState));
     } catch (_) {}
     if (GOOGLE_SHEET_WEBAPP_URL && activeEvent) {
       clearTimeout(cloudSaveTimer);
       if (immediateCloud) syncToGoogleSheet();
-      else cloudSaveTimer = setTimeout(syncToGoogleSheet, 1500);
+      else cloudSaveTimer = setTimeout(() => syncToGoogleSheet(), 1500);
     }
+  }
+
+  function saveDailyState(newRecord = null) {
+    try {
+      localStorage.setItem(dailyStorageKey(), JSON.stringify(dailyState));
+    } catch (_) {}
+    if (newRecord) syncToGoogleSheet(newRecord);
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(storageKey());
+      const raw = localStorage.getItem(eventStorageKey());
       if (raw) {
         const parsed = JSON.parse(raw);
         gameState = {
@@ -394,38 +547,28 @@
           rayaAmount: parsed.rayaAmount ?? null,
           wishesDrawn: Number(parsed.wishesDrawn) || 0,
         };
-        return;
+      } else {
+        gameState = { money: 0, unlocked: [], rayaPickIndex: null, rayaAmount: null, wishesDrawn: 0 };
       }
-    } catch (_) {}
-    gameState = { money: 0, unlocked: [], rayaPickIndex: null, rayaAmount: null, wishesDrawn: 0 };
-  }
+    } catch (_) {
+      gameState = { money: 0, unlocked: [], rayaPickIndex: null, rayaAmount: null, wishesDrawn: 0 };
+    }
 
-  async function loadFromGoogleSheet() {
-    if (!GOOGLE_SHEET_WEBAPP_URL || !activeEvent || !currentUser) return;
     try {
-      const url = `${GOOGLE_SHEET_WEBAPP_URL}?username=${encodeURIComponent(
-        currentUser.trim()
-      )}&occasionId=${encodeURIComponent(activeEvent.id)}`;
-      const res = await fetch(url);
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data && data.found) {
-        gameState.money = Math.max(gameState.money, Number(data.money) || 0);
-        if (Array.isArray(data.unlocked)) {
-          gameState.unlocked = Array.from(new Set([...gameState.unlocked, ...data.unlocked]));
-        }
-        if (activeEvent.id === "raya" && data.extra && String(data.extra).startsWith("RM")) {
-          const amt = Number(String(data.extra).replace("RM", ""));
-          if (amt > 0 && !gameState.rayaAmount) {
-            gameState.rayaAmount = amt;
-            gameState.rayaPickIndex = 2;
-          }
-        }
-        saveState(false);
-        applyVisualUnlocks();
-        updateUI();
+      const dRaw = localStorage.getItem(dailyStorageKey());
+      if (dRaw) {
+        const dp = JSON.parse(dRaw);
+        dailyState = {
+          lastTimestamp: Number(dp.lastTimestamp) || 0,
+          lastQuoteIndex: dp.lastQuoteIndex ?? null,
+          history: Array.isArray(dp.history) ? dp.history : [],
+        };
+      } else {
+        dailyState = { lastTimestamp: 0, lastQuoteIndex: null, history: [] };
       }
-    } catch (_) {}
+    } catch (_) {
+      dailyState = { lastTimestamp: 0, lastQuoteIndex: null, history: [] };
+    }
   }
 
   // =========================================================================
@@ -512,7 +655,7 @@
   });
 
   // =========================================================================
-  // 6. CANVAS PARTICLE ENGINE (Snow, Rain, Money, Lanterns, Ketupat, Confetti)
+  // 6. CANVAS PARTICLE ENGINE
   // =========================================================================
   const canvas = document.getElementById("weatherCanvas");
   const ctx = canvas.getContext("2d");
@@ -542,74 +685,24 @@
     };
 
     if (type === "snow") {
-      return {
-        ...base,
-        radius: Math.random() * 3.6 + 1.4,
-        vy: Math.random() * 1.4 + 0.65,
-        vx: (Math.random() - 0.5) * 0.6,
-        swayOffset: Math.random() * Math.PI * 2,
-        opacity: Math.random() * 0.6 + 0.35,
-      };
+      return { ...base, radius: Math.random() * 3.6 + 1.4, vy: Math.random() * 1.4 + 0.65, vx: (Math.random() - 0.5) * 0.6, swayOffset: Math.random() * Math.PI * 2, opacity: Math.random() * 0.6 + 0.35 };
     }
     if (type === "rain") {
-      return {
-        ...base,
-        length: Math.random() * 16 + 12,
-        vy: Math.random() * 9 + 11,
-        vx: -2.2,
-        opacity: Math.random() * 0.4 + 0.25,
-      };
+      return { ...base, length: Math.random() * 16 + 12, vy: Math.random() * 9 + 11, vx: -2.2, opacity: Math.random() * 0.4 + 0.25 };
     }
     if (type === "lanterns") {
-      return {
-        ...base,
-        y: randomY ? Math.random() * height : height + 30 + Math.random() * 60,
-        radius: Math.random() * 5 + 4,
-        vy: -(Math.random() * 0.9 + 0.5),
-        vx: (Math.random() - 0.5) * 0.4,
-        swayOffset: Math.random() * Math.PI * 2,
-        opacity: Math.random() * 0.5 + 0.45,
-      };
+      return { ...base, y: randomY ? Math.random() * height : height + 30 + Math.random() * 60, radius: Math.random() * 5 + 4, vy: -(Math.random() * 0.9 + 0.5), vx: (Math.random() - 0.5) * 0.4, swayOffset: Math.random() * Math.PI * 2, opacity: Math.random() * 0.5 + 0.45 };
     }
     if (type === "ketupat") {
-      return {
-        ...base,
-        size: Math.random() * 8 + 12,
-        vy: Math.random() * 1.6 + 0.9,
-        vx: (Math.random() - 0.5) * 0.7,
-        rotation: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 0.04,
-        swayOffset: Math.random() * Math.PI * 2,
-        isGold: Math.random() < 0.45,
-      };
+      return { ...base, size: Math.random() * 8 + 12, vy: Math.random() * 1.6 + 0.9, vx: (Math.random() - 0.5) * 0.7, rotation: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 0.04, swayOffset: Math.random() * Math.PI * 2, isGold: Math.random() < 0.45 };
     }
     if (type === "confetti") {
       const colors = ["#f472b6", "#facc15", "#38bdf8", "#4ade80", "#c084fc", "#fb7185"];
-      return {
-        ...base,
-        w: Math.random() * 8 + 6,
-        h: Math.random() * 5 + 4,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        vy: Math.random() * 2.2 + 1.2,
-        vx: (Math.random() - 0.5) * 1.3,
-        rotation: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 0.12,
-        swayOffset: Math.random() * Math.PI * 2,
-      };
+      return { ...base, w: Math.random() * 8 + 6, h: Math.random() * 5 + 4, color: colors[Math.floor(Math.random() * colors.length)], vy: Math.random() * 2.2 + 1.2, vx: (Math.random() - 0.5) * 1.3, rotation: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 0.12, swayOffset: Math.random() * Math.PI * 2 };
     }
 
-    // Money
     const sr = Math.random();
-    return {
-      ...base,
-      subtype: sr < 0.45 ? "bill" : sr < 0.8 ? "coin" : "goldbar",
-      size: Math.random() * 10 + 16,
-      vy: Math.random() * 2.1 + 1.4,
-      vx: (Math.random() - 0.5) * 1.1,
-      rotation: Math.random() * Math.PI * 2,
-      vRot: (Math.random() - 0.5) * 0.06,
-      swayOffset: Math.random() * Math.PI * 2,
-    };
+    return { ...base, subtype: sr < 0.45 ? "bill" : sr < 0.8 ? "coin" : "goldbar", size: Math.random() * 10 + 16, vy: Math.random() * 2.1 + 1.4, vx: (Math.random() - 0.5) * 1.1, rotation: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 0.06, swayOffset: Math.random() * Math.PI * 2 };
   }
 
   function resetWeatherParticles() {
@@ -639,14 +732,8 @@
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
       const speed = Math.random() * 6.5 + 2.4;
       burstParticles.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 2.6,
-        gravity: 0.16,
-        alpha: 1,
-        emoji: emojis[Math.floor(Math.random() * emojis.length)],
-        size: Math.random() * 10 + 16,
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.6,
+        gravity: 0.16, alpha: 1, emoji: emojis[Math.floor(Math.random() * emojis.length)], size: Math.random() * 10 + 16,
       });
     }
   }
@@ -656,8 +743,7 @@
     ctx.translate(p.x, p.y);
     ctx.rotate(p.rotation);
     if (p.subtype === "bill") {
-      const w = p.size * 1.5;
-      const h = p.size * 0.82;
+      const w = p.size * 1.5, h = p.size * 0.82;
       ctx.fillStyle = "#22c55e";
       ctx.strokeStyle = "#dcfce7";
       ctx.lineWidth = 1.4;
@@ -684,8 +770,7 @@
       ctx.fill();
       ctx.stroke();
     } else {
-      const w = p.size * 1.35;
-      const h = p.size * 0.65;
+      const w = p.size * 1.35, h = p.size * 0.65;
       ctx.fillStyle = "#f59e0b";
       ctx.strokeStyle = "#fef08a";
       ctx.lineWidth = 1.5;
@@ -709,122 +794,63 @@
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (p.type === "snow") {
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(tick + p.swayOffset) * 0.55;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
-        ctx.fill();
+        p.y += p.vy; p.x += p.vx + Math.sin(tick + p.swayOffset) * 0.55;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`; ctx.fill();
         if (p.y > height + 10) particles[i] = createWeatherParticle(false);
       } else if (p.type === "rain") {
-        p.y += p.vy;
-        p.x += p.vx;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + p.vx * 1.5, p.y + p.length);
-        ctx.strokeStyle = `rgba(186, 230, 253, ${p.opacity})`;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+        p.y += p.vy; p.x += p.vx;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.vx * 1.5, p.y + p.length);
+        ctx.strokeStyle = `rgba(186, 230, 253, ${p.opacity})`; ctx.lineWidth = 1.5; ctx.stroke();
         if (p.y > height - 24) {
-          if (Math.random() < 0.35) {
-            splashes.push({ x: p.x, y: height - 18 - Math.random() * 20, r: 2, alpha: 0.55 });
-          }
+          if (Math.random() < 0.35) splashes.push({ x: p.x, y: height - 18 - Math.random() * 20, r: 2, alpha: 0.55 });
           particles[i] = createWeatherParticle(false);
         }
       } else if (p.type === "lanterns") {
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(tick + p.swayOffset) * 0.5;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(254, 240, 138, ${p.opacity})`;
-        ctx.shadowBlur = 14;
-        ctx.shadowColor = "#f59e0b";
-        ctx.fill();
-        ctx.restore();
+        p.y += p.vy; p.x += p.vx + Math.sin(tick + p.swayOffset) * 0.5;
+        ctx.save(); ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(254, 240, 138, ${p.opacity})`; ctx.shadowBlur = 14; ctx.shadowColor = "#f59e0b"; ctx.fill(); ctx.restore();
         if (p.y < -20) particles[i] = createWeatherParticle(false);
       } else if (p.type === "ketupat") {
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(tick + p.swayOffset) * 0.7;
-        p.rotation += p.vRot;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
+        p.y += p.vy; p.x += p.vx + Math.sin(tick + p.swayOffset) * 0.7; p.rotation += p.vRot;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rotation);
         const s = p.size * 0.6;
-        ctx.fillStyle = p.isGold ? "#facc15" : "#22c55e";
-        ctx.strokeStyle = "#fef08a";
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(0, -s);
-        ctx.lineTo(s, 0);
-        ctx.lineTo(0, s);
-        ctx.lineTo(-s, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        ctx.fillStyle = p.isGold ? "#facc15" : "#22c55e"; ctx.strokeStyle = "#fef08a"; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s, 0); ctx.lineTo(0, s); ctx.lineTo(-s, 0); ctx.closePath();
+        ctx.fill(); ctx.stroke(); ctx.restore();
         if (p.y > height + 30) particles[i] = createWeatherParticle(false);
       } else if (p.type === "confetti") {
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(tick * 1.5 + p.swayOffset) * 0.9;
-        p.rotation += p.vRot;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-        ctx.restore();
+        p.y += p.vy; p.x += p.vx + Math.sin(tick * 1.5 + p.swayOffset) * 0.9; p.rotation += p.vRot;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rotation);
+        ctx.fillStyle = p.color; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
         if (p.y > height + 20) particles[i] = createWeatherParticle(false);
       } else {
-        p.y += p.vy;
-        p.x += p.vx + Math.sin(tick * 1.4 + p.swayOffset) * 0.9;
-        p.rotation += p.vRot;
+        p.y += p.vy; p.x += p.vx + Math.sin(tick * 1.4 + p.swayOffset) * 0.9; p.rotation += p.vRot;
         drawMoneyParticle(p);
         if (p.y > height + 30) particles[i] = createWeatherParticle(false);
       }
     }
 
     for (let i = splashes.length - 1; i >= 0; i--) {
-      const s = splashes[i];
-      s.r += 0.9;
-      s.alpha -= 0.04;
-      if (s.alpha <= 0) {
-        splashes.splice(i, 1);
-        continue;
-      }
-      ctx.beginPath();
-      ctx.ellipse(s.x, s.y, s.r * 1.8, s.r * 0.55, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(186, 230, 253, ${s.alpha})`;
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
+      const s = splashes[i]; s.r += 0.9; s.alpha -= 0.04;
+      if (s.alpha <= 0) { splashes.splice(i, 1); continue; }
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r * 1.8, s.r * 0.55, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(186, 230, 253, ${s.alpha})`; ctx.lineWidth = 1.1; ctx.stroke();
     }
 
     for (let i = burstParticles.length - 1; i >= 0; i--) {
-      const b = burstParticles[i];
-      b.x += b.vx;
-      b.y += b.vy;
-      b.vy += b.gravity;
-      b.alpha -= 0.017;
-      if (b.alpha <= 0) {
-        burstParticles.splice(i, 1);
-        continue;
-      }
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, b.alpha);
-      ctx.font = `${b.size}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(b.emoji, b.x, b.y);
-      ctx.restore();
+      const b = burstParticles[i]; b.x += b.vx; b.y += b.vy; b.vy += b.gravity; b.alpha -= 0.017;
+      if (b.alpha <= 0) { burstParticles.splice(i, 1); continue; }
+      ctx.save(); ctx.globalAlpha = Math.max(0, b.alpha); ctx.font = `${b.size}px sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(b.emoji, b.x, b.y); ctx.restore();
     }
-
     requestAnimationFrame(animate);
   }
   resetWeatherParticles();
   animate();
 
   // =========================================================================
-  // 7. CENTER LOGIN PORTAL & DYNAMIC EVENT SETUP
+  // 7. WHITELIST LOGIN PORTAL & DYNAMIC EVENT SETUP
   // =========================================================================
   const loginOverlay = document.getElementById("loginOverlay");
   const loginCard = document.getElementById("loginCard");
@@ -845,11 +871,25 @@
   });
 
   function formatDisplayName(raw) {
-    return raw
-      .trim()
-      .split(/\s+/)
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(" ");
+    return raw.trim().split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  }
+
+  function findInvitedUser(rawName) {
+    const clean = rawName.trim().toLowerCase().replace(/\s+/g, " ");
+    const found = USERS.find((u) => u.aliases.includes(clean));
+    if (!found) return null;
+    // If lover logs in as "baby" or "arleya", greet with that affectionate name; otherwise displayName
+    const typedPretty = formatDisplayName(rawName);
+    return {
+      ...found,
+      activeName: found.role === "lover" && (clean === "baby" || clean === "arleya") ? typedPretty : found.displayName,
+    };
+  }
+
+  async function hashPassword(raw) {
+    const data = new TextEncoder().encode("nawr-pingu-2026:" + raw.trim().toLowerCase());
+    const buf = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
   }
 
   function renderDockForEvent(ev) {
@@ -864,16 +904,17 @@
     });
   }
 
-  function activateEvent(ev, name) {
+  function activateEvent(ev, userObj) {
     activeEvent = ev;
-    currentUser = formatDisplayName(name);
+    currentUserObj = userObj;
+    const name = userObj.activeName;
 
     document.body.className = ev.themeClass;
-    document.title = `${ev.getGreetingTitle(currentUser)} 🐧✨`;
+    document.title = `${ev.getGreetingTitle(name)} 🐧✨`;
     document.getElementById("occasionBadge").textContent = ev.occasionBadge;
-    document.getElementById("giftIntroTitle").textContent = ev.getIntroTitle(currentUser);
+    document.getElementById("giftIntroTitle").textContent = ev.getIntroTitle(name);
     document.getElementById("giftIntroSub").textContent = ev.introSub;
-    document.getElementById("greetingTitle").textContent = ev.getGreetingTitle(currentUser);
+    document.getElementById("greetingTitle").textContent = ev.getGreetingTitle(name);
     document.getElementById("greetingSubtitle").textContent = ev.greetingSubtitle;
     document.getElementById("penguinHint").textContent = ev.penguinHint;
     document.getElementById("counterIcon").textContent = ev.counterIcon;
@@ -887,16 +928,6 @@
     applyVisualUnlocks();
     updateUI();
     setSpeech(ev.speeches[0]);
-    loadFromGoogleSheet();
-  }
-
-  async function hashPassword(raw) {
-    const data = new TextEncoder().encode("nawr-pingu-2026:" + raw.trim().toLowerCase());
-    const buf = await crypto.subtle.digest("SHA-256", data);
-    return Array.from(new Uint8Array(buf))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("")
-      .slice(0, 16);
   }
 
   loginForm.addEventListener("submit", async (e) => {
@@ -904,9 +935,13 @@
     const rawName = usernameInput.value.trim();
     const rawPass = passwordInput.value.trim().toLowerCase();
 
-    if (!rawName) {
-      loginError.textContent = "NOOT NOOT! Please enter your name first! 🐧";
+    const invitedUser = findInvitedUser(rawName);
+    if (!invitedUser) {
+      loginError.textContent = "NOOT NOOT! Your username isn't on nawr's VIP guest list yet! Ask nawr to add you 🐧🔒";
       loginError.hidden = false;
+      loginCard.classList.remove("shake");
+      void loginCard.offsetWidth;
+      loginCard.classList.add("shake");
       return;
     }
 
@@ -922,7 +957,7 @@
     }
 
     loginError.hidden = true;
-    activateEvent(matchedEvent, rawName);
+    activateEvent(matchedEvent, invitedUser);
     loginOverlay.classList.add("hidden");
     giftOverlay.classList.remove("hidden");
     spawnBurst(width / 2, height / 2, 24);
@@ -942,7 +977,7 @@
   });
 
   // =========================================================================
-  // 8. INTERACTIVE PINGU & EVENT UI SYNC
+  // 8. INTERACTIVE PINGU & UI SYNC
   // =========================================================================
   const penguinTrigger = document.getElementById("penguinTrigger");
   const speechBubble = document.getElementById("speechBubble");
@@ -951,6 +986,7 @@
   const wealthValueEl = document.getElementById("wealthValue");
   const incomeBadge = document.getElementById("incomeBadge");
   const actionMainBtn = document.getElementById("actionMainBtn");
+  const dailyChatBtn = document.getElementById("dailyChatBtn");
   const shopCount = document.getElementById("shopCount");
   const floatingTextLayer = document.getElementById("floatingTextLayer");
 
@@ -987,8 +1023,14 @@
     miniPenguinRight.classList.toggle("unlocked", hasDancers);
   }
 
+  function isDailyChatReady() {
+    return !dailyState.lastTimestamp || Date.now() - dailyState.lastTimestamp >= DAY_MS;
+  }
+
   function updateUI() {
     if (!activeEvent) return;
+
+    dailyChatBtn.classList.toggle("ready", isDailyChatReady());
 
     if (activeEvent.id === "raya") {
       wealthValueEl.textContent = gameState.rayaAmount ? `RM ${gameState.rayaAmount}` : "RM ???";
@@ -1004,12 +1046,9 @@
       const presents = activeEvent.presents || [];
       wealthValueEl.textContent = `${activeEvent.currencyPrefix}${gameState.money.toLocaleString()}`;
       const auto = getAutoIncome();
-      incomeBadge.textContent =
-        auto > 0 ? `+${getClickPower()}/tap • +${auto}/s` : `+${getClickPower()}/tap`;
+      incomeBadge.textContent = auto > 0 ? `+${getClickPower()}/tap • +${auto}/s` : `+${getClickPower()}/tap`;
       shopCount.textContent = `${gameState.unlocked.length}/${presents.length}`;
-      const canAffordNext = presents.some(
-        (p) => !gameState.unlocked.includes(p.id) && gameState.money >= p.cost
-      );
+      const canAffordNext = presents.some((p) => !gameState.unlocked.includes(p.id) && gameState.money >= p.cost);
       actionMainBtn.classList.toggle("can-afford", canAffordNext);
     }
 
@@ -1058,9 +1097,7 @@
       const earned = getClickPower();
       addMoney(earned, true);
       spawnFloatingText(bx, by, `+${activeEvent.currencyPrefix}${earned}`);
-      const affordable = (activeEvent.presents || []).find(
-        (p) => !gameState.unlocked.includes(p.id) && gameState.money >= p.cost
-      );
+      const affordable = (activeEvent.presents || []).find((p) => !gameState.unlocked.includes(p.id) && gameState.money >= p.cost);
       if (affordable && speechIndex % 3 === 1) {
         setSpeech(`You can unlock "${affordable.name}" in ${activeEvent.actionBtn.icon} ${activeEvent.actionBtn.text}!`);
       } else {
@@ -1070,17 +1107,8 @@
     speechIndex++;
   }
 
-  penguinTrigger.addEventListener("click", (e) => {
-    e.stopPropagation();
-    triggerPenguin(e.clientX, e.clientY);
-  });
-
-  penguinTrigger.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      triggerPenguin();
-    }
-  });
+  penguinTrigger.addEventListener("click", (e) => { e.stopPropagation(); triggerPenguin(e.clientX, e.clientY); });
+  penguinTrigger.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); triggerPenguin(); } });
 
   document.getElementById("mainStage").addEventListener("click", (e) => {
     if (e.target.closest("button") || e.target.closest("#penguinTrigger")) return;
@@ -1096,20 +1124,136 @@
   const pupilRight = document.getElementById("pupilRight");
   window.addEventListener("pointermove", (e) => {
     const rect = penguinTrigger.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height * 0.35;
-    const dx = e.clientX - cx;
-    const dy = e.clientY - cy;
-    const angle = Math.atan2(dy, dx);
-    const dist = Math.min(4.2, Math.hypot(dx, dy) / 60);
-    const tx = Math.cos(angle) * dist;
-    const ty = Math.sin(angle) * dist;
-    pupilLeft.style.transform = `translate(${tx}px, ${ty}px)`;
-    pupilRight.style.transform = `translate(${tx}px, ${ty}px)`;
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height * 0.35;
+    const dx = e.clientX - cx, dy = e.clientY - cy;
+    const angle = Math.atan2(dy, dx), dist = Math.min(4.2, Math.hypot(dx, dy) / 60);
+    pupilLeft.style.transform = `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px)`;
+    pupilRight.style.transform = `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px)`;
   });
 
   // =========================================================================
-  // 9. MODALS: SHOP (Christmas/Ramadan), DUIT RAYA (Raya), WISH MACHINE (Birthday)
+  // 9. DAILY CHAT (100 Motivational Speeches, 1 per 24h + Timestamp Log)
+  // =========================================================================
+  const dailyChatModal = document.getElementById("dailyChatModal");
+  const closeDailyBtn = document.getElementById("closeDailyBtn");
+  const dailyDoneBtn = document.getElementById("dailyDoneBtn");
+  const dailyEmoji = document.getElementById("dailyEmoji");
+  const dailyStreakTag = document.getElementById("dailyStreakTag");
+  const dailyModalTitle = document.getElementById("dailyModalTitle");
+  const dailyIntro = document.getElementById("dailyIntro");
+  const dailyQuoteBox = document.getElementById("dailyQuoteBox");
+  const dailyOutro = document.getElementById("dailyOutro");
+  const dailyTimestamp = document.getElementById("dailyTimestamp");
+  const dailyCountdown = document.getElementById("dailyCountdown");
+  const dailyHistoryWrap = document.getElementById("dailyHistoryWrap");
+  const dailyHistoryList = document.getElementById("dailyHistoryList");
+  const resetDailyTestBtn = document.getElementById("resetDailyTestBtn");
+
+  let countdownInterval = null;
+
+  function formatCountdown(ms) {
+    if (ms <= 0) return "Ready for a new Daily Chat! ✨";
+    const totalSec = Math.floor(ms / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    return `Next Daily Chat unlocks in ${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s ⏳`;
+  }
+
+  function updateDailyCountdown() {
+    if (!dailyState.lastTimestamp) {
+      dailyCountdown.textContent = "";
+      return;
+    }
+    const remaining = DAY_MS - (Date.now() - dailyState.lastTimestamp);
+    dailyCountdown.textContent = formatCountdown(remaining);
+  }
+
+  function openDailyChat() {
+    if (!currentUserObj) return;
+    const quotes = window.DAILY_MOTIVATION_QUOTES || ["Keep going — you've got this!"];
+    const copy = getRoleCopy(currentUserObj);
+    const now = Date.now();
+
+    let unlockedNew = false;
+    if (isDailyChatReady()) {
+      // Pick random quote avoiding the last 10 seen
+      const recentIndices = new Set(dailyState.history.slice(0, 10).map((h) => h.quoteIndex));
+      let idx = Math.floor(Math.random() * quotes.length);
+      let tries = 0;
+      while (recentIndices.has(idx) && tries < 25) {
+        idx = Math.floor(Math.random() * quotes.length);
+        tries++;
+      }
+
+      const d = new Date(now);
+      const record = {
+        date: d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }),
+        time: d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        iso: d.toISOString(),
+        quoteIndex: idx,
+        quote: quotes[idx],
+      };
+
+      dailyState.lastTimestamp = now;
+      dailyState.lastQuoteIndex = idx;
+      dailyState.history.unshift(record);
+      if (dailyState.history.length > 30) dailyState.history.length = 30;
+      saveDailyState(record);
+      unlockedNew = true;
+    }
+
+    const latest = dailyState.history[0];
+    dailyEmoji.textContent = copy.dailyEmoji;
+    dailyStreakTag.textContent = `DAILY MOTIVATION • ${dailyState.history.length} CHECK-IN${dailyState.history.length === 1 ? "" : "S"}`;
+    dailyModalTitle.textContent = unlockedNew ? "Today's Daily Chat Unlocked!" : "Today's Daily Chat";
+    dailyIntro.textContent = copy.dailyIntro;
+    dailyQuoteBox.textContent = `"${latest ? latest.quote : quotes[0]}"`;
+    dailyOutro.textContent = copy.dailyOutro;
+    dailyTimestamp.textContent = latest ? `📅 Recorded: ${latest.date} at ${latest.time}` : "";
+
+    if (dailyState.history.length > 0) {
+      dailyHistoryWrap.hidden = false;
+      dailyHistoryList.innerHTML = dailyState.history
+        .slice(0, 5)
+        .map((item) => `<li>🕒 <strong>${item.date} (${item.time})</strong> — "${item.quote.slice(0, 54)}..."</li>`)
+        .join("");
+    } else {
+      dailyHistoryWrap.hidden = true;
+    }
+
+    resetDailyTestBtn.hidden = currentUserObj.role !== "tester";
+
+    updateDailyCountdown();
+    clearInterval(countdownInterval);
+    countdownInterval = setInterval(updateDailyCountdown, 1000);
+
+    updateUI();
+    dailyChatModal.hidden = false;
+    if (unlockedNew) {
+      playChime();
+      spawnBurst(width / 2, height / 2, 30);
+    }
+  }
+
+  function closeDailyModal() {
+    dailyChatModal.hidden = true;
+    clearInterval(countdownInterval);
+  }
+
+  dailyChatBtn.addEventListener("click", openDailyChat);
+  closeDailyBtn.addEventListener("click", closeDailyModal);
+  dailyDoneBtn.addEventListener("click", closeDailyModal);
+  dailyChatModal.addEventListener("click", (e) => { if (e.target === dailyChatModal) closeDailyModal(); });
+
+  resetDailyTestBtn.addEventListener("click", () => {
+    dailyState.lastTimestamp = 0;
+    saveDailyState();
+    openDailyChat();
+  });
+
+  // =========================================================================
+  // 10. EVENT MODALS (SHOP, DUIT RAYA, BIRTHDAY WISHES, REWARDS)
   // =========================================================================
   const shopModal = document.getElementById("shopModal");
   const closeShopBtn = document.getElementById("closeShopBtn");
@@ -1140,40 +1284,33 @@
 
   actionMainBtn.addEventListener("click", () => {
     if (!activeEvent) return;
-    if (activeEvent.id === "raya") {
-      openRayaModal();
-    } else if (activeEvent.id === "birthday") {
-      openBirthdayModal();
-    } else {
-      renderShop();
-      shopModal.hidden = false;
-    }
+    if (activeEvent.id === "raya") openRayaModal();
+    else if (activeEvent.id === "birthday") openBirthdayModal();
+    else { renderShop(); shopModal.hidden = false; }
   });
 
-  // --- HARI RAYA: ONE-PICK SAMPUL DUIT RAYA ---
   function openRayaModal() {
+    const name = currentUserObj.activeName;
+    const copy = getRoleCopy(currentUserObj);
     document.getElementById("rayaModalTitle").textContent = gameState.rayaAmount
-      ? `Duit Raya ${currentUser}!`
-      : `Pilih 1 Sampul Duit Raya, ${currentUser}!`;
+      ? `Duit Raya ${name}!`
+      : `Pilih 1 Sampul Duit Raya, ${name}!`;
     document.getElementById("rayaModalSub").textContent = gameState.rayaAmount
       ? "Anda sudah pun membuka sampul bertuah anda!"
       : "Pick ONE lucky green packet — RM1, RM5, RM10, RM20, or RM100 inside!";
+    document.querySelector(".duit-joke").textContent = copy.rayaJoke;
+    document.querySelector("#duitResult .note-signoff").textContent = copy.signoff;
 
     sampulGrid.innerHTML = "";
     for (let i = 0; i < 5; i++) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "sampul-btn";
-      const alreadyPicked = gameState.rayaPickIndex !== null;
-      if (alreadyPicked) {
+      if (gameState.rayaPickIndex !== null) {
         btn.disabled = true;
         if (gameState.rayaPickIndex === i) btn.classList.add("chosen");
       }
-      btn.innerHTML = `
-        <span class="sampul-flap"></span>
-        <span style="font-size:1.35rem;margin-top:8px;">🌙</span>
-        <span style="font-size:0.78rem;font-weight:700;">#${i + 1}</span>
-      `;
+      btn.innerHTML = `<span class="sampul-flap"></span><span style="font-size:1.35rem;margin-top:8px;">🌙</span><span style="font-size:0.78rem;font-weight:700;">#${i + 1}</span>`;
       btn.addEventListener("click", () => {
         if (gameState.rayaPickIndex !== null) return;
         const note = pickRandomRinggit();
@@ -1196,24 +1333,19 @@
     } else {
       duitResult.hidden = true;
     }
-
     rayaModal.hidden = false;
   }
 
   closeRayaBtn.addEventListener("click", () => (rayaModal.hidden = true));
-  rayaModal.addEventListener("click", (e) => {
-    if (e.target === rayaModal) rayaModal.hidden = true;
-  });
+  rayaModal.addEventListener("click", (e) => { if (e.target === rayaModal) rayaModal.hidden = true; });
 
-  // --- BIRTHDAY: GENERALIZED RANDOM WISH MACHINE ---
   let lastWishIdx = -1;
   function drawBirthdayWish() {
+    const name = currentUserObj.activeName;
     let idx = Math.floor(Math.random() * BIRTHDAY_WISHES.length);
     if (idx === lastWishIdx) idx = (idx + 1) % BIRTHDAY_WISHES.length;
     lastWishIdx = idx;
-
-    const wish = BIRTHDAY_WISHES[idx].replace(/\{name\}/g, currentUser);
-    bdayWishBox.textContent = wish;
+    bdayWishBox.textContent = BIRTHDAY_WISHES[idx].replace(/\{name\}/g, name);
     gameState.wishesDrawn = (gameState.wishesDrawn || 0) + 1;
     saveState(false);
     updateUI();
@@ -1222,76 +1354,61 @@
   }
 
   function openBirthdayModal() {
-    bdayModalTitle.textContent = `Happy Birthday, ${currentUser}!`;
+    const copy = getRoleCopy(currentUserObj);
+    bdayModalTitle.textContent = `Happy Birthday, ${currentUserObj.activeName}!`;
+    document.querySelector("#birthdayModal .note-signoff").textContent = copy.signoff;
     drawBirthdayWish();
     birthdayModal.hidden = false;
   }
 
   drawWishBtn.addEventListener("click", drawBirthdayWish);
   closeBdayBtn.addEventListener("click", () => (birthdayModal.hidden = true));
-  birthdayModal.addEventListener("click", (e) => {
-    if (e.target === birthdayModal) birthdayModal.hidden = true;
-  });
+  birthdayModal.addEventListener("click", (e) => { if (e.target === birthdayModal) birthdayModal.hidden = true; });
 
-  // --- CHRISTMAS & RAMADAN PRESENTS SHOP ---
   function openRewardShowcase(present) {
+    const name = currentUserObj.activeName;
+    const copy = getRoleCopy(currentUserObj);
     rewardEmoji.textContent = present.icon;
     rewardTag.textContent = "PRESENT UNLOCKED";
     rewardTitle.textContent = present.name;
 
     if (present.effectType === "crown") {
-      rewardContent.innerHTML = `
-        <p>Pingu is now wearing a <strong>Royal Golden Crown</strong>! 👑</p>
-        <p style="margin-top:8px;color:#86efac;font-weight:700;">Upgrade active: +$15 extra per tap!</p>
-      `;
+      rewardContent.innerHTML = `<p>Pingu is now wearing a <strong>Royal Golden Crown</strong>! 👑</p><p style="margin-top:8px;color:#86efac;font-weight:700;">Upgrade active: +$15 extra per tap!</p>`;
     } else if (present.effectType === "cashRain") {
       setWeather("money");
-      rewardContent.innerHTML = `
-        <p>You unlocked the <strong>Make It Rain Machine</strong>! Gold bars, coins, and cash are now falling from the sky!</p>
-        <p style="margin-top:8px;color:#86efac;font-weight:700;">Passive income active: +$12 every second!</p>
-      `;
+      rewardContent.innerHTML = `<p>You unlocked the <strong>Make It Rain Machine</strong>! Gold bars, coins, and cash are now falling from the sky!</p><p style="margin-top:8px;color:#86efac;font-weight:700;">Passive income active: +$12 every second!</p>`;
     } else if (present.effectType === "voucher") {
-      const code = `${currentUser.toUpperCase().replace(/\s+/g, "")}-XMAS-2026`;
+      const code = `${name.toUpperCase().replace(/\s+/g, "")}-XMAS-2026`;
       rewardContent.innerHTML = `
         <p>Screenshot this ticket and show it to nawr anytime!</p>
         <div class="voucher-ticket">
           <div class="voucher-title">☕ 1x Free Drink or Snack On Me!</div>
-          <p style="font-size:0.86rem;color:#cbd5e1;">Valid for ${currentUser} — Coffee, Boba, Matcha, or Dessert of your choice!</p>
+          <p style="font-size:0.86rem;color:#cbd5e1;">${copy.voucherLine}</p>
           <p class="small-disclaimer">*(Small note: can claim once nawr gets a job! 😂)*</p>
           <span class="voucher-code">${code}</span>
         </div>
       `;
     } else if (present.effectType === "dancers") {
-      rewardContent.innerHTML = `
-        <p>Two mini baby penguins have joined Pingu on the snow to cheer for you! 🐧🐧✨</p>
-        <p style="margin-top:8px;color:#86efac;font-weight:700;">Super boost active: +$25/tap &amp; +$15/sec!</p>
-      `;
+      rewardContent.innerHTML = `<p>Two mini baby penguins have joined Pingu on the snow to cheer for you! 🐧🐧✨</p><p style="margin-top:8px;color:#86efac;font-weight:700;">Super boost active: +$25/tap &amp; +$15/sec!</p>`;
     } else if (present.effectType === "finale") {
       setWeather("magic");
       rewardTag.textContent = "GRAND FINALE UNLOCKED ✨";
       rewardContent.innerHTML = `
         <div class="vip-cert">
           <div style="font-size:0.78rem;letter-spacing:0.1em;color:#facc15;font-weight:800;">OFFICIAL VIP CERTIFICATE</div>
-          <div class="vip-cert-name">🏆 ${currentUser} 🏆</div>
-          <p style="font-size:0.9rem;color:#e2e8f0;margin-bottom:10px;">
-            Hey ${currentUser}! Thank you so much for the present — it genuinely made my day!
-            Even though I don't celebrate Christmas myself, I really wanted to make something fun and cozy to celebrate with you.
-            May your holidays be bright, peaceful, and overflowing with happiness, laughter, and lots of gold bars &amp; cash! ✨
-          </p>
-          <p class="note-signoff">-nawr 🐧</p>
+          <div class="vip-cert-name">🏆 ${name} 🏆</div>
+          <p style="font-size:0.9rem;color:#e2e8f0;margin-bottom:10px;">${copy.xmasNote}</p>
+          <p class="note-signoff">${copy.signoff}</p>
         </div>
       `;
     } else if (present.effectType === "ramadanBoost") {
-      rewardContent.innerHTML = `
-        <p>Pingu will make sure you never miss Sahur! ⏰🌙</p>
-        <p style="margin-top:8px;color:#86efac;font-weight:700;">Upgrade active: +15 extra Bazar Coins per tap!</p>
-      `;
+      rewardContent.innerHTML = `<p>Pingu will make sure you never miss Sahur! ⏰🌙</p><p style="margin-top:8px;color:#86efac;font-weight:700;">Upgrade active: +15 extra Bazar Coins per tap!</p>`;
     } else if (present.effectType === "ramadanVoucher") {
       rewardContent.innerHTML = `
         <p>Screenshot this Bazar Ramadan ticket!</p>
         <div class="voucher-ticket">
           <div class="voucher-title">☕ 1x Air Katira / Kuih Bazar On Me!</div>
-          <p style="font-size:0.86rem;color:#cbd5e1;">Valid for ${currentUser} — Selamat Berbuka Puasa!</p>
+          <p style="font-size:0.86rem;color:#cbd5e1;">Valid for ${name} — Selamat Berbuka Puasa!</p>
           <p class="small-disclaimer">*(Small note: can claim once nawr gets a job! 😂)*</p>
           <span class="voucher-code">BAZAR-NAWR-2026</span>
         </div>
@@ -1300,12 +1417,9 @@
       rewardTag.textContent = "RAMADAN KAREEM 🌙";
       rewardContent.innerHTML = `
         <div class="vip-cert">
-          <div class="vip-cert-name">🌙 Selamat Berpuasa, ${currentUser}! 🌙</div>
-          <p style="font-size:0.9rem;color:#e2e8f0;margin-bottom:10px;">
-            Semoga Ramadan kali ini membawa ketenangan, keberkatan, dan dapat puasa penuh tahun ni!
-            (Lepas ni kau dah kena ikat dah, nanti aku rindu 😂)
-          </p>
-          <p class="note-signoff">-nawr 🐧</p>
+          <div class="vip-cert-name">🌙 Selamat Berpuasa, ${name}! 🌙</div>
+          <p style="font-size:0.9rem;color:#e2e8f0;margin-bottom:10px;">${copy.ramadanNote}</p>
+          <p class="note-signoff">${copy.signoff}</p>
         </div>
       `;
     }
@@ -1325,7 +1439,6 @@
     activeEvent.presents.forEach((present) => {
       const isUnlocked = gameState.unlocked.includes(present.id);
       const canAfford = gameState.money >= present.cost;
-
       const row = document.createElement("div");
       row.className = `present-item ${isUnlocked ? "unlocked" : canAfford ? "affordable" : ""}`;
       row.innerHTML = `
@@ -1335,7 +1448,6 @@
           <div class="present-desc">${present.desc}</div>
         </div>
       `;
-
       const btn = document.createElement("button");
       btn.type = "button";
       if (isUnlocked) {
@@ -1356,21 +1468,16 @@
           openRewardShowcase(present);
         });
       }
-
       row.appendChild(btn);
       presentsList.appendChild(row);
     });
   }
 
   closeShopBtn.addEventListener("click", () => (shopModal.hidden = true));
-  shopModal.addEventListener("click", (e) => {
-    if (e.target === shopModal) shopModal.hidden = true;
-  });
+  shopModal.addEventListener("click", (e) => { if (e.target === shopModal) shopModal.hidden = true; });
   closeRewardBtn.addEventListener("click", () => (rewardModal.hidden = true));
   rewardActionBtn.addEventListener("click", () => (rewardModal.hidden = true));
-  rewardModal.addEventListener("click", (e) => {
-    if (e.target === rewardModal) rewardModal.hidden = true;
-  });
+  rewardModal.addEventListener("click", (e) => { if (e.target === rewardModal) rewardModal.hidden = true; });
 
   resetGameBtn.addEventListener("click", () => {
     gameState.money = 0;

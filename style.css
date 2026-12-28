@@ -1114,6 +1114,120 @@ body.theme-birthday .scenery-birthday { display: inline; }
   cursor: pointer;
 }
 
+/* Daily Chat Button & Modal */
+.daily-pill {
+  position: relative;
+  border-color: rgba(56, 189, 248, 0.5);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(15, 23, 42, 0.72));
+}
+
+.daily-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+  display: none;
+}
+
+.daily-pill.ready .daily-dot {
+  display: inline-block;
+  animation: pulseDot 1.5s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.65; }
+}
+
+.daily-card {
+  background: linear-gradient(160deg, #172554, #0f172a);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.daily-intro {
+  font-size: 0.92rem;
+  color: #7dd3fc;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.daily-quote-box {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+  border-radius: 18px;
+  padding: 20px 18px;
+  font-family: "Fredoka", sans-serif;
+  font-size: 1.12rem;
+  line-height: 1.55;
+  color: #ffffff;
+  margin-bottom: 12px;
+}
+
+.daily-outro {
+  font-size: 0.92rem;
+  color: #fef08a;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+
+.daily-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.daily-timestamp {
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.65);
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+
+.daily-countdown {
+  font-family: "Fredoka", sans-serif;
+  font-size: 0.86rem;
+  color: #86efac;
+}
+
+.daily-history-wrap {
+  text-align: left;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.daily-history-title {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.daily-history-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 110px;
+  overflow-y: auto;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.daily-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
 @media (max-width: 540px) {
   .pill-text, .income-badge { display: none; }
   .dock-btn { padding: 7px 10px; font-size: 0.82rem; }
