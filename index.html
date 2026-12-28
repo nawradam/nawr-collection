@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>nawr's Secret Gift Portal 🐧🎁</title>
+  <title>nawradam · nawr collection 🐧🔒</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
-<body class="theme-christmas">
+<body class="theme-christmas is-locked">
   <!-- Full-screen weather & celebration particle canvas -->
   <canvas id="weatherCanvas" aria-hidden="true"></canvas>
 
@@ -29,13 +29,35 @@
     <div class="stars" id="starsContainer"></div>
   </div>
 
-  <!-- STAGE 1: Center Secret Gift Login Portal -->
-  <div class="overlay-screen" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <!-- STAGE 1: Center Secret Gift Login Portal (100% Opaque, Spoiler-Free!) -->
+  <div class="overlay-screen login-screen" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="portal-card" id="loginCard">
-      <div class="portal-penguin-badge" aria-hidden="true">🐧</div>
-      <p class="intro-badge">🔒 nawr's Secret Gift Portal</p>
-      <h1 class="intro-title" id="loginTitle">Unlock Your Surprise</h1>
-      <p class="intro-sub">Enter your name and the secret password nawr gave you!</p>
+      <div class="stacked-emblem" aria-hidden="true">
+        <svg viewBox="0 0 110 74" width="96" height="64" xmlns="http://www.w3.org/2000/svg">
+          <!-- Cute stacked trio of little penguin heads! -->
+          <g transform="translate(55, 22) scale(0.68)">
+            <ellipse cx="0" cy="0" rx="22" ry="20" fill="#1e293b" stroke="#facc15" stroke-width="1.8" />
+            <circle cx="-8" cy="-2" r="4.8" fill="#fff" /><circle cx="-7.2" cy="-2" r="2.5" fill="#0f172a" />
+            <circle cx="8" cy="-2" r="4.8" fill="#fff" /><circle cx="7.2" cy="-2" r="2.5" fill="#0f172a" />
+            <ellipse cx="0" cy="5" rx="6" ry="4" fill="#ef4444" />
+          </g>
+          <g transform="translate(34, 48) scale(0.78) rotate(-8)">
+            <ellipse cx="0" cy="0" rx="22" ry="20" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+            <circle cx="-8" cy="-2" r="4.8" fill="#fff" /><circle cx="-7.2" cy="-2" r="2.5" fill="#0f172a" />
+            <circle cx="8" cy="-2" r="4.8" fill="#fff" /><circle cx="7.2" cy="-2" r="2.5" fill="#0f172a" />
+            <ellipse cx="0" cy="5" rx="6" ry="4" fill="#ef4444" />
+          </g>
+          <g transform="translate(76, 48) scale(0.78) rotate(8)">
+            <ellipse cx="0" cy="0" rx="22" ry="20" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6" />
+            <circle cx="-8" cy="-2" r="4.8" fill="#fff" /><circle cx="-7.2" cy="-2" r="2.5" fill="#0f172a" />
+            <circle cx="8" cy="-2" r="4.8" fill="#fff" /><circle cx="7.2" cy="-2" r="2.5" fill="#0f172a" />
+            <ellipse cx="0" cy="5" rx="6" ry="4" fill="#ef4444" />
+          </g>
+        </svg>
+      </div>
+      <p class="intro-badge">🔒 nawradam · nawr collection</p>
+      <h1 class="intro-title" id="loginTitle">Secret Vault</h1>
+      <p class="intro-sub">Enter your invited username and secret key to reveal what's inside...</p>
 
       <form id="loginForm" class="login-form" autocomplete="off">
         <div class="input-group">
@@ -635,7 +657,7 @@
     </div>
   </div>
 
-  <script src="quotes.js?v=3"></script>
-  <script src="script.js?v=3"></script>
+  <script src="quotes.js?v=4"></script>
+  <script src="script.js?v=4"></script>
 </body>
 </html>
