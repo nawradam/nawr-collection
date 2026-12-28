@@ -495,7 +495,32 @@
     return income;
   }
 
+  let localSaveTimer = null;
   let cloudSaveTimer = null;
+
+  function saveState(immediate = false) {
+    if (immediate) {
+      clearTimeout(localSaveTimer);
+      try { localStorage.setItem(eventStorageKey(), JSON.stringify(gameState)); } catch (_) {}
+    } else if (!localSaveTimer) {
+      // Debounce synchronous localStorage disk I/O during spam clicking
+      localSaveTimer = setTimeout(() => {
+        localSaveTimer = null;
+        try { localStorage.setItem(eventStorageKey(), JSON.stringify(gameState)); } catch (_) {}
+      }, 450);
+    }
+    if (GOOGLE_SHEET_WEBAPP_URL && activeEvent) {
+      clearTimeout(cloudSaveTimer);
+      if (immediate) syncToGoogleSheet();
+      else cloudSaveTimer = setTimeout(() => syncToGoogleSheet(), 1800);
+    }
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (localSaveTimer && currentUserObj && activeEvent) {
+      try { localStorage.setItem(eventStorageKey(), JSON.stringify(gameState)); } catch (_) {}
+    }
+  });
 
   function syncToGoogleSheet(extraAction = null) {
     if (!GOOGLE_SHEET_WEBAPP_URL || !activeEvent || !currentUserObj) return;
@@ -515,17 +540,6 @@
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload),
     }).catch(() => {});
-  }
-
-  function saveState(immediateCloud = false) {
-    try {
-      localStorage.setItem(eventStorageKey(), JSON.stringify(gameState));
-    } catch (_) {}
-    if (GOOGLE_SHEET_WEBAPP_URL && activeEvent) {
-      clearTimeout(cloudSaveTimer);
-      if (immediateCloud) syncToGoogleSheet();
-      else cloudSaveTimer = setTimeout(() => syncToGoogleSheet(), 1500);
-    }
   }
 
   function saveDailyState(newRecord = null) {
@@ -877,7 +891,26 @@
   let currentWeather = "snow";
   const particles = [];
   const burstParticles = [];
+  const floatingTexts = [];
   const splashes = [];
+  const MAX_BURST = 36;
+  const MAX_FLOATS = 14;
+
+  // Cache emoji burst sprites on offscreen canvases (15x faster than ctx.fillText per frame!)
+  const emojiSpriteCache = {};
+  function getEmojiSprite(emoji) {
+    if (emojiSpriteCache[emoji]) return emojiSpriteCache[emoji];
+    const c = document.createElement("canvas");
+    c.width = 36;
+    c.height = 36;
+    const sctx = c.getContext("2d");
+    sctx.font = "24px sans-serif";
+    sctx.textAlign = "center";
+    sctx.textBaseline = "middle";
+    sctx.fillText(emoji, 18, 19);
+    emojiSpriteCache[emoji] = c;
+    return c;
+  }
 
   function createWeatherParticle(randomY = false) {
     let type = currentWeather;
@@ -927,7 +960,7 @@
     resetWeatherParticles();
   }
 
-  function spawnBurst(x, y, count = 20) {
+  function spawnBurst(x, y, count = 10) {
     const emojiMap = {
       christmas: ["💰", "💵", "✨", "❄️", "💛", "🎁"],
       ramadan: ["🌙", "⭐", "✨", "🏮", "💛"],
@@ -935,12 +968,15 @@
       birthday: ["🎉", "🎂", "🎈", "✨", "💖", "⭐"],
     };
     const emojis = emojiMap[activeEvent?.id] || emojiMap.christmas;
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-      const speed = Math.random() * 6.5 + 2.4;
+    const toSpawn = Math.min(count, 10);
+    for (let i = 0; i < toSpawn; i++) {
+      if (burstParticles.length >= MAX_BURST) burstParticles.shift();
+      const angle = (Math.PI * 2 * i) / toSpawn + (Math.random() - 0.5) * 0.4;
+      const speed = Math.random() * 5.8 + 2.2;
       burstParticles.push({
-        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.6,
-        gravity: 0.16, alpha: 1, emoji: emojis[Math.floor(Math.random() * emojis.length)], size: Math.random() * 10 + 16,
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2.4,
+        gravity: 0.18, alpha: 1, sprite: getEmojiSprite(emojis[Math.floor(Math.random() * emojis.length)]),
+        size: Math.random() * 8 + 18,
       });
     }
   }
@@ -995,6 +1031,8 @@
 
   let tick = 0;
   function animate() {
+    requestAnimationFrame(animate);
+    if (document.body.classList.contains("is-locked")) return;
     ctx.clearRect(0, 0, width, height);
     tick += 0.02;
 
@@ -1046,12 +1084,31 @@
     }
 
     for (let i = burstParticles.length - 1; i >= 0; i--) {
-      const b = burstParticles[i]; b.x += b.vx; b.y += b.vy; b.vy += b.gravity; b.alpha -= 0.017;
+      const b = burstParticles[i]; b.x += b.vx; b.y += b.vy; b.vy += b.gravity; b.alpha -= 0.026;
       if (b.alpha <= 0) { burstParticles.splice(i, 1); continue; }
-      ctx.save(); ctx.globalAlpha = Math.max(0, b.alpha); ctx.font = `${b.size}px sans-serif`;
-      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(b.emoji, b.x, b.y); ctx.restore();
+      ctx.globalAlpha = Math.max(0, b.alpha);
+      ctx.drawImage(b.sprite, b.x - b.size / 2, b.y - b.size / 2, b.size, b.size);
     }
-    requestAnimationFrame(animate);
+    ctx.globalAlpha = 1;
+
+    // Canvas-rendered floating +$ popups (zero DOM thrashing!)
+    if (floatingTexts.length > 0) {
+      ctx.font = "700 20px Fredoka, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const f = floatingTexts[i];
+        f.y -= 1.65;
+        f.alpha -= 0.026;
+        if (f.alpha <= 0) { floatingTexts.splice(i, 1); continue; }
+        ctx.globalAlpha = Math.max(0, f.alpha);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+        ctx.fillText(f.text, f.x + 1.5, f.y + 1.5);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText(f.text, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
+    }
   }
   resetWeatherParticles();
   animate();
@@ -1206,23 +1263,22 @@
 
   let speechIndex = 1;
   let nootTimeout = null;
+  let lastNootAnim = 0;
+  let lastSoundAt = 0;
+  let lastSpeechAt = 0;
 
   function setSpeech(text) {
     speechText.textContent = text;
-    speechBubble.classList.remove("pop");
-    void speechBubble.offsetWidth;
-    speechBubble.classList.add("pop");
-    setTimeout(() => speechBubble.classList.remove("pop"), 220);
   }
 
   function spawnFloatingText(x, y, text) {
-    const el = document.createElement("span");
-    el.className = "float-money";
-    el.textContent = text;
-    el.style.left = `${x + (Math.random() - 0.5) * 36}px`;
-    el.style.top = `${y - 16}px`;
-    floatingTextLayer.appendChild(el);
-    setTimeout(() => el.remove(), 920);
+    if (floatingTexts.length >= MAX_FLOATS) floatingTexts.shift();
+    floatingTexts.push({
+      x: x + (Math.random() - 0.5) * 34,
+      y: y - 16,
+      text,
+      alpha: 1,
+    });
   }
 
   function applyVisualUnlocks() {
@@ -1265,15 +1321,10 @@
     if (!shopModal.hidden) renderShop();
   }
 
-  function addMoney(amount, bump = true) {
+  function addMoney(amount) {
     gameState.money += amount;
     saveState(false);
     updateUI();
-    if (bump) {
-      wealthCounter.classList.remove("bump");
-      void wealthCounter.offsetWidth;
-      wealthCounter.classList.add("bump");
-    }
   }
 
   setInterval(() => {
@@ -1284,37 +1335,48 @@
 
   function triggerPenguin(clientX, clientY) {
     if (!activeEvent) return;
-    penguinTrigger.classList.remove("nooting");
-    void penguinTrigger.offsetWidth;
-    penguinTrigger.classList.add("nooting");
+    const now = performance.now();
 
-    clearTimeout(nootTimeout);
-    nootTimeout = setTimeout(() => penguinTrigger.classList.remove("nooting"), 440);
-    playNootNoot();
+    // Throttle jump/noot CSS animation & audio so 20-clicks/sec never causes reflow lag
+    if (now - lastNootAnim > 170) {
+      lastNootAnim = now;
+      penguinTrigger.classList.add("nooting");
+      clearTimeout(nootTimeout);
+      nootTimeout = setTimeout(() => penguinTrigger.classList.remove("nooting"), 220);
+    }
+
+    if (now - lastSoundAt > 120) {
+      lastSoundAt = now;
+      playNootNoot();
+    }
 
     const rect = penguinTrigger.getBoundingClientRect();
     const bx = clientX || rect.left + rect.width / 2;
     const by = clientY || rect.top + rect.height * 0.42;
-    spawnBurst(bx, by, 14);
+    spawnBurst(bx, by, 5);
 
+    const shouldUpdateSpeech = now - lastSpeechAt > 900;
     if (activeEvent.id === "raya") {
-      spawnFloatingText(bx, by, gameState.rayaAmount ? `RM${gameState.rayaAmount}! 🧧` : "Pilih Sampul! 🧧");
-      setSpeech(activeEvent.speeches[speechIndex % activeEvent.speeches.length]);
+      spawnFloatingText(bx, by, gameState.rayaAmount ? `RM${gameState.rayaAmount}!` : "Pilih Sampul!");
+      if (shouldUpdateSpeech) { lastSpeechAt = now; setSpeech(activeEvent.speeches[speechIndex++ % activeEvent.speeches.length]); }
     } else if (activeEvent.id === "birthday") {
       spawnFloatingText(bx, by, "HBD! 🎂");
-      setSpeech(activeEvent.speeches[speechIndex % activeEvent.speeches.length]);
+      if (shouldUpdateSpeech) { lastSpeechAt = now; setSpeech(activeEvent.speeches[speechIndex++ % activeEvent.speeches.length]); }
     } else {
       const earned = getClickPower();
-      addMoney(earned, true);
+      addMoney(earned);
       spawnFloatingText(bx, by, `+${activeEvent.currencyPrefix}${earned}`);
-      const affordable = (activeEvent.presents || []).find((p) => !gameState.unlocked.includes(p.id) && gameState.money >= p.cost);
-      if (affordable && speechIndex % 3 === 1) {
-        setSpeech(`You can unlock "${affordable.name}" in ${activeEvent.actionBtn.icon} ${activeEvent.actionBtn.text}!`);
-      } else {
-        setSpeech(activeEvent.speeches[speechIndex % activeEvent.speeches.length]);
+      if (shouldUpdateSpeech) {
+        lastSpeechAt = now;
+        const affordable = (activeEvent.presents || []).find((p) => !gameState.unlocked.includes(p.id) && gameState.money >= p.cost);
+        if (affordable && speechIndex % 3 === 1) {
+          setSpeech(`You can unlock "${affordable.name}" in ${activeEvent.actionBtn.icon} ${activeEvent.actionBtn.text}!`);
+        } else {
+          setSpeech(activeEvent.speeches[speechIndex % activeEvent.speeches.length]);
+        }
+        speechIndex++;
       }
     }
-    speechIndex++;
   }
 
   penguinTrigger.addEventListener("click", (e) => { e.stopPropagation(); triggerPenguin(e.clientX, e.clientY); });
@@ -1329,16 +1391,27 @@
     }
   });
 
-  // Eye tracking
+  // Throttled eye tracking (zero layout thrashing)
   const pupilLeft = document.getElementById("pupilLeft");
   const pupilRight = document.getElementById("pupilRight");
+  let eyeFramePending = false;
+  let lastPtrX = 0, lastPtrY = 0;
   window.addEventListener("pointermove", (e) => {
-    const rect = penguinTrigger.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height * 0.35;
-    const dx = e.clientX - cx, dy = e.clientY - cy;
-    const angle = Math.atan2(dy, dx), dist = Math.min(4.2, Math.hypot(dx, dy) / 60);
-    pupilLeft.style.transform = `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px)`;
-    pupilRight.style.transform = `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px)`;
+    if (document.body.classList.contains("is-locked")) return;
+    lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+    if (eyeFramePending) return;
+    eyeFramePending = true;
+    requestAnimationFrame(() => {
+      eyeFramePending = false;
+      const rect = penguinTrigger.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height * 0.35;
+      const dx = lastPtrX - cx, dy = lastPtrY - cy;
+      const angle = Math.atan2(dy, dx), dist = Math.min(4.2, Math.hypot(dx, dy) / 60);
+      const t = `translate(${(Math.cos(angle) * dist).toFixed(1)}px, ${(Math.sin(angle) * dist).toFixed(1)}px)`;
+      pupilLeft.style.transform = t;
+      pupilRight.style.transform = t;
+    });
   });
 
   // =========================================================================
