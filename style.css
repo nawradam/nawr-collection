@@ -208,6 +208,14 @@ body.theme-raya .crescent-moon { display: block; }
   to { opacity: 1; transform: scale(1.25); }
 }
 
+/* Hide the entire game world while locked on login screen (zero foreshadowing!) */
+body.is-locked #mainStage,
+body.is-locked #weatherCanvas,
+body.is-locked .sky-layer,
+body.is-locked .landscape {
+  display: none !important;
+}
+
 /* Overlays */
 .overlay-screen {
   position: fixed;
@@ -217,10 +225,28 @@ body.theme-raya .crescent-moon { display: block; }
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(9, 14, 30, 0.78);
+  background: rgba(9, 14, 30, 0.82);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   transition: opacity 0.4s ease, visibility 0.4s ease;
+}
+
+/* Mysterious Stacked Penguin-Head Login Screen (100% Opaque!) */
+.overlay-screen.login-screen {
+  background-color: #060913;
+  background-image: url("login-bg.svg?v=4");
+  background-size: cover;
+  background-position: center;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.stacked-emblem {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+  animation: gentleWaddle 3.2s ease-in-out infinite;
 }
 
 .overlay-screen.hidden {
