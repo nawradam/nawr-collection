@@ -910,6 +910,7 @@
     const name = userObj.activeName;
 
     document.body.className = ev.themeClass;
+    document.body.classList.remove("is-locked");
     document.title = `${ev.getGreetingTitle(name)} 🐧✨`;
     document.getElementById("occasionBadge").textContent = ev.occasionBadge;
     document.getElementById("giftIntroTitle").textContent = ev.getIntroTitle(name);
@@ -973,6 +974,8 @@
   lockBtn.addEventListener("click", () => {
     passwordInput.value = "";
     loginError.hidden = true;
+    document.body.classList.add("is-locked");
+    document.title = "nawradam · nawr collection 🐧🔒";
     loginOverlay.classList.remove("hidden");
   });
 
