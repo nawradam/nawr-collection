@@ -655,6 +655,213 @@
   });
 
   // =========================================================================
+  // 5B. ANTIGRAVITY WAVY PENGUIN-HEAD PARTICLE FIELD (Login Background)
+  // =========================================================================
+  const loginCanvas = document.getElementById("loginBgCanvas");
+  const lCtx = loginCanvas ? loginCanvas.getContext("2d") : null;
+  let lWidth = 0;
+  let lHeight = 0;
+  const loginPointer = { x: -9999, y: -9999, active: false };
+
+  // Pre-render a crisp cartoon Pingu head sprite for buttery 60fps wave animation
+  const pinguSprite = document.createElement("canvas");
+  pinguSprite.width = 64;
+  pinguSprite.height = 64;
+  const pCtx = pinguSprite.getContext("2d");
+  (function buildPinguHeadSprite() {
+    pCtx.translate(32, 32);
+    // Soft outer glow
+    const grad = pCtx.createRadialGradient(-6, -8, 4, 0, 0, 24);
+    grad.addColorStop(0, "#384661");
+    grad.addColorStop(0.6, "#181d2b");
+    grad.addColorStop(1, "#0b0e17");
+    pCtx.beginPath();
+    pCtx.ellipse(0, 0, 22, 20, 0, 0, Math.PI * 2);
+    pCtx.fillStyle = grad;
+    pCtx.fill();
+    pCtx.strokeStyle = "rgba(148, 163, 184, 0.4)";
+    pCtx.lineWidth = 1.4;
+    pCtx.stroke();
+
+    // Eyes
+    [[-8, -2], [8, -2]].forEach(([ex, ey], idx) => {
+      pCtx.beginPath();
+      pCtx.arc(ex, ey, 4.9, 0, Math.PI * 2);
+      pCtx.fillStyle = "#f8fafc";
+      pCtx.fill();
+      pCtx.beginPath();
+      pCtx.arc(ex + (idx === 0 ? 0.8 : -0.8), ey, 2.6, 0, Math.PI * 2);
+      pCtx.fillStyle = "#0f172a";
+      pCtx.fill();
+      pCtx.beginPath();
+      pCtx.arc(ex + (idx === 0 ? 1.6 : 0.2), ey - 1.1, 1, 0, Math.PI * 2);
+      pCtx.fillStyle = "#ffffff";
+      pCtx.fill();
+    });
+
+    // Cute rosy cheeks
+    pCtx.fillStyle = "rgba(251, 113, 133, 0.35)";
+    pCtx.beginPath();
+    pCtx.ellipse(-13, 4.5, 3.1, 1.8, 0, 0, Math.PI * 2);
+    pCtx.ellipse(13, 4.5, 3.1, 1.8, 0, 0, Math.PI * 2);
+    pCtx.fill();
+
+    // Coral-red Pingu beak
+    const bGrad = pCtx.createLinearGradient(0, 1, 0, 9);
+    bGrad.addColorStop(0, "#ff6b4a");
+    bGrad.addColorStop(1, "#dc2626");
+    pCtx.beginPath();
+    pCtx.ellipse(0, 5.2, 6.4, 4.2, 0, 0, Math.PI * 2);
+    pCtx.fillStyle = bGrad;
+    pCtx.fill();
+  })();
+
+  let waveNodes = [];
+  let waveDots = [];
+
+  function initLoginWaveField() {
+    if (!loginCanvas) return;
+    lWidth = loginCanvas.width = window.innerWidth;
+    lHeight = loginCanvas.height = window.innerHeight;
+    waveNodes = [];
+    waveDots = [];
+
+    // Flowing wavy grid of stacked/staggered Pingu penguin heads
+    const colSpacing = lWidth < 600 ? 78 : 96;
+    const rowSpacing = lWidth < 600 ? 74 : 88;
+    const cols = Math.ceil(lWidth / colSpacing) + 2;
+    const rows = Math.ceil(lHeight / rowSpacing) + 2;
+
+    for (let r = -1; r < rows; r++) {
+      for (let c = -1; c < cols; c++) {
+        const staggerX = (r % 2 === 0 ? 0 : colSpacing * 0.5);
+        waveNodes.push({
+          baseX: c * colSpacing + staggerX,
+          baseY: r * rowSpacing,
+          phase: c * 0.45 + r * 0.65,
+          size: 24 + ((c + r) % 3) * 5,
+          alpha: 0.22 + ((c * 3 + r) % 4) * 0.07,
+          vx: 0,
+          vy: 0,
+          ox: 0,
+          oy: 0,
+        });
+      }
+    }
+
+    // Antigravity glowing stardust particles drifting between penguin heads
+    const dotCount = lWidth < 600 ? 45 : 85;
+    for (let i = 0; i < dotCount; i++) {
+      waveDots.push({
+        x: Math.random() * lWidth,
+        y: Math.random() * lHeight,
+        r: Math.random() * 2 + 0.9,
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 0.45 + 0.2,
+        color: i % 3 === 0 ? "#fde047" : i % 3 === 1 ? "#38bdf8" : "#c084fc",
+      });
+    }
+  }
+
+  window.addEventListener("resize", initLoginWaveField);
+  window.addEventListener("pointermove", (e) => {
+    loginPointer.x = e.clientX;
+    loginPointer.y = e.clientY;
+    loginPointer.active = true;
+  });
+  window.addEventListener("pointerleave", () => {
+    loginPointer.active = false;
+  });
+
+  let waveTime = 0;
+  function animateLoginWave() {
+    requestAnimationFrame(animateLoginWave);
+    if (!lCtx || !document.body.classList.contains("is-locked")) return;
+
+    waveTime += 0.016;
+    lCtx.clearRect(0, 0, lWidth, lHeight);
+
+    // Subtle soft glowing aurora ribbon wave behind particles
+    const ribbonGrad = lCtx.createLinearGradient(0, 0, lWidth, lHeight);
+    ribbonGrad.addColorStop(0, "rgba(56, 189, 248, 0.07)");
+    ribbonGrad.addColorStop(0.5, "rgba(250, 204, 21, 0.06)");
+    ribbonGrad.addColorStop(1, "rgba(168, 85, 247, 0.07)");
+    lCtx.fillStyle = ribbonGrad;
+    lCtx.beginPath();
+    lCtx.moveTo(0, lHeight * 0.55);
+    for (let x = 0; x <= lWidth; x += 40) {
+      const y = lHeight * 0.5 + Math.sin(x * 0.0045 + waveTime * 1.1) * 58 + Math.cos(x * 0.002 - waveTime * 0.7) * 32;
+      lCtx.lineTo(x, y);
+    }
+    lCtx.lineTo(lWidth, lHeight);
+    lCtx.lineTo(0, lHeight);
+    lCtx.closePath();
+    lCtx.fill();
+
+    // Draw drifting antigravity stardust
+    for (let i = 0; i < waveDots.length; i++) {
+      const d = waveDots[i];
+      d.y -= d.speed;
+      const dx = Math.sin(waveTime * 1.4 + d.phase) * 14;
+      if (d.y < -10) {
+        d.y = lHeight + 10;
+        d.x = Math.random() * lWidth;
+      }
+      lCtx.save();
+      lCtx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(waveTime + d.phase));
+      lCtx.fillStyle = d.color;
+      lCtx.beginPath();
+      lCtx.arc(d.x + dx, d.y, d.r, 0, Math.PI * 2);
+      lCtx.fill();
+      lCtx.restore();
+    }
+
+    // Draw Antigravity wavy penguin heads with soft cursor repulsion physics
+    for (let i = 0; i < waveNodes.length; i++) {
+      const n = waveNodes[i];
+      const waveY = Math.sin(waveTime * 1.35 + n.phase) * 16 + Math.cos(waveTime * 0.8 + n.baseX * 0.008) * 10;
+      const waveX = Math.cos(waveTime * 0.95 + n.phase * 0.8) * 12;
+      const targetX = n.baseX + waveX;
+      const targetY = n.baseY + waveY;
+
+      // Antigravity cursor ripple push
+      if (loginPointer.active) {
+        const px = targetX + n.ox - loginPointer.x;
+        const py = targetY + n.oy - loginPointer.y;
+        const dist = Math.hypot(px, py);
+        const radius = 155;
+        if (dist < radius && dist > 1) {
+          const force = ((radius - dist) / radius) * 2.4;
+          n.vx += (px / dist) * force;
+          n.vy += (py / dist) * force;
+        }
+      }
+
+      // Spring back smoothly to wave position
+      n.vx = (n.vx - n.ox * 0.055) * 0.86;
+      n.vy = (n.vy - n.oy * 0.055) * 0.86;
+      n.ox += n.vx;
+      n.oy += n.vy;
+
+      const drawX = targetX + n.ox;
+      const drawY = targetY + n.oy;
+      const tilt = Math.sin(waveTime * 1.1 + n.phase) * 0.16 + n.ox * 0.008;
+      const pulseScale = 0.92 + 0.14 * Math.sin(waveTime * 1.2 + n.phase);
+      const drawSize = n.size * pulseScale;
+
+      lCtx.save();
+      lCtx.translate(drawX, drawY);
+      lCtx.rotate(tilt);
+      lCtx.globalAlpha = n.alpha + (Math.hypot(n.ox, n.oy) > 4 ? 0.25 : 0);
+      lCtx.drawImage(pinguSprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      lCtx.restore();
+    }
+  }
+
+  initLoginWaveField();
+  animateLoginWave();
+
+  // =========================================================================
   // 6. CANVAS PARTICLE ENGINE
   // =========================================================================
   const canvas = document.getElementById("weatherCanvas");
